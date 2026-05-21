@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Binders;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
@@ -29,7 +30,22 @@ namespace Microsoft.AspNetCore.AfsSupport {
         RequestPath = baseUrl.TrimEnd('/') //die sub-route unter der die dateien gehostet werden
       };
 
+
+
+
+
+
+
       app.UseSpaStaticFiles(sfo);
+
+
+      //app.MapFallbackToFile("index.html");
+
+
+
+
+
+
 
     }
 

@@ -6,7 +6,9 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
-*(none)*
+* **new Feature**: now offering a Target for .NET 10
+
+- (.NET 6 was removed)
 
 
 

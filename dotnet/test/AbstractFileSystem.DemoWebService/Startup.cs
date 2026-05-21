@@ -13,7 +13,6 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 using Microsoft.OpenApi.Writers;
 using Security.AccessTokenHandling;
 using Microsoft.AspNetCore.Authentication.Negotiate;
-using Security.AccessTokenHandling.OAuthServer;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using System.Collections.Generic;

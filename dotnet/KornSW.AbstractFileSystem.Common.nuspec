@@ -20,14 +20,14 @@
         <dependency id="Newtonsoft.Json" version="[13.0.3,14.0)" />
         <dependency id="UJMW.DynamicClient" version="4.0.2" />
       </group>    
-      <group targetFramework="net6.0">
+      <group targetFramework="net8.0">
         <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />  
         <dependency id="Newtonsoft.Json" version="[13.0.3,14.0)" />
         <dependency id="UJMW.DynamicClient" version="4.0.2" />
       </group>
-      <group targetFramework="net8.0">
+      <group targetFramework="net10.0">
         <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
-        <dependency id="Newtonsoft.Json" version="[13.0.3,14.0)" />
+        <dependency id="Newtonsoft.Json" version="13.0.4" />
         <dependency id="UJMW.DynamicClient" version="4.0.2" />
       </group>
     </dependencies>
@@ -39,13 +39,13 @@
     <file src="dist\bin-net48\KornSW.AFS.Common.dll" target="lib/net48" />
     <file src="dist\bin-net48\KornSW.AFS.Common.xml" target="lib/net48" />
     <file src="dist\bin-net48\KornSW.AFS.Common.pdb" target="lib/net48" />
-    <!-- .NET 6.0 -->
-    <file src="dist\bin-net6.0\KornSW.AFS.Common.dll" target="lib/net6.0" />
-    <file src="dist\bin-net6.0\KornSW.AFS.Common.xml" target="lib/net6.0" />
-    <file src="dist\bin-net6.0\KornSW.AFS.Common.pdb" target="lib/net6.0" />
     <!-- .NET 8.0 -->
     <file src="dist\bin-net8.0\KornSW.AFS.Common.dll" target="lib/net8.0" />
     <file src="dist\bin-net8.0\KornSW.AFS.Common.xml" target="lib/net8.0" />
-    <file src="dist\bin-net8.0\KornSW.AFS.Common.pdb" target="lib/net8.0" />      
+    <file src="dist\bin-net8.0\KornSW.AFS.Common.pdb" target="lib/net8.0" />
+    <!-- .NET 10.0 -->
+    <file src="dist\bin-net10.0\KornSW.AFS.Common.dll" target="lib/net10.0" />
+    <file src="dist\bin-net10.0\KornSW.AFS.Common.xml" target="lib/net10.0" />
+    <file src="dist\bin-net10.0\KornSW.AFS.Common.pdb" target="lib/net10.0" />
   </files>
 </package>

@@ -15,7 +15,7 @@
     <icon>PackageIcon.png</icon>
     <projectUrl>https://github.com/KornSW/AbstractFileSystem</projectUrl>
     <dependencies>
-      <group targetFramework="net6.0">
+      <group targetFramework="net8.0">
         <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
         <dependency id="FUSE-fx.EntityAnnotations" version="4.0.3" />
         <dependency id="Microsoft.EntityFrameworkCore" version="6.0.26" />
@@ -25,7 +25,7 @@
         <dependency id="Microsoft.EntityFrameworkCore.Tools" version="6.0.26" />
         <dependency id="Newtonsoft.Json" version="[13.0.3,14.0)" />
       </group>
-      <group targetFramework="net8.0">
+      <group targetFramework="net10.0">
         <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
         <dependency id="FUSE-fx.EntityAnnotations" version="4.0.3" />
         <dependency id="Microsoft.EntityFrameworkCore" version="6.0.26" />
@@ -40,13 +40,13 @@
   <files>
     <!-- https://docs.microsoft.com/en-us/nuget/create-packages/creating-a-package#from-a-convention-based-working-directory -->
     <file src="PackageIcon.png" target="" />
-    <!-- .NET 6.0 -->
-    <file src="dist\bin-net6.0\KornSW.AFS.DbStore.dll" target="lib/net6.0" />
-    <file src="dist\bin-net6.0\KornSW.AFS.DbStore.xml" target="lib/net6.0" />
-    <file src="dist\bin-net6.0\KornSW.AFS.DbStore.pdb" target="lib/net6.0" />
     <!-- .NET 8.0 -->
     <file src="dist\bin-net8.0\KornSW.AFS.DbStore.dll" target="lib/net8.0" />
     <file src="dist\bin-net8.0\KornSW.AFS.DbStore.xml" target="lib/net8.0" />
     <file src="dist\bin-net8.0\KornSW.AFS.DbStore.pdb" target="lib/net8.0" />
+    <!-- .NET 10.0 -->
+    <file src="dist\bin-net10.0\KornSW.AFS.DbStore.dll" target="lib/net10.0" />
+    <file src="dist\bin-net10.0\KornSW.AFS.DbStore.xml" target="lib/net10.0" />
+    <file src="dist\bin-net10.0\KornSW.AFS.DbStore.pdb" target="lib/net10.0" />
   </files>
 </package>

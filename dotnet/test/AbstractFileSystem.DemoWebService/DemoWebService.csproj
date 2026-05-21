@@ -1,14 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <PropertyGroup Label="Globals">
-    <SccProjectName>SAK</SccProjectName>
-    <SccProvider>SAK</SccProvider>
-    <SccAuxPath>SAK</SccAuxPath>
-    <SccLocalPath>SAK</SccLocalPath>
-  </PropertyGroup>
-
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>DemoWebService</AssemblyName>
     <RootNamespace>Security</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -47,34 +40,30 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="ORSCF.SimpleVisitDataRepository.WebAPI.xml" />
-    <None Remove="Security.WebAPI.csproj.vspscc" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="jose-jwt" Version="4.1.0" />
+    <PackageReference Include="jose-jwt" Version="5.3.0" />
     <PackageReference Include="kGEN.Generator" Version="1.5.0.853" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="5.0.0" NoWarn="NU1605" />
+    <!--<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="5.0.0" NoWarn="NU1605" />-->
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="5.0.17" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="5.0.0" NoWarn="NU1605" />
-    <PackageReference Include="Microsoft.AspNetCore.Cors" Version="2.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="8.0.27" />
+    <!--<PackageReference Include="Microsoft.AspNetCore.Cors" Version="2.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Cors" Version="2.2.0" />
-    <PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.3.0" />
+    <PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.3.0" />-->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="5.0.17">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Serilog.Extensions.Logging.File" Version="3.0.0" />
-    <PackageReference Include="SmartAmbience" Version="2.4.4" />
-    <PackageReference Include="SmartAmbience.MvcSupport" Version="2.4.4" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling" Version="3.0.4" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="3.0.4" />
+    <PackageReference Include="SmartAmbience" Version="2.4.8" />
+    <PackageReference Include="SmartAmbience.MvcSupport" Version="2.4.8" />
+    <PackageReference Include="SmartStandards.AuthTokenHandling" Version="5.1.0" />
+    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="5.1.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
     <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="6.5.0" />
-    <PackageReference Include="System.Runtime" Version="4.3.1" />
-    <PackageReference Include="UJMW.DynamicClient" Version="4.1.4" />
-    <PackageReference Include="UJMW.DynamicController" Version="4.1.4" />
+    <!--<PackageReference Include="System.Runtime" Version="4.3.1" />-->
+    <PackageReference Include="UJMW.DynamicClient" Version="5.4.0" />
+    <PackageReference Include="UJMW.DynamicController" Version="5.4.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -87,9 +76,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AbstractFileSystem.MvcSupport.net6.0\AbstractFileSystem.MvcSupport.net6.0.csproj" />
-    <ProjectReference Include="..\..\src\AbstractFileSystem.net6.0\AbstractFileSystem.Common.net6.0.csproj" />
-    <ProjectReference Include="..\..\src\AbstractFileSystem.RepositoryContract.net6.0\AbstractFileSystem.RepositoryContract.net6.0.csproj" />
+    <ProjectReference Include="..\..\src\AbstractFileSystem.MvcSupport.net8.0\AbstractFileSystem.MvcSupport.net8.0.csproj" />
+    <ProjectReference Include="..\..\src\AbstractFileSystem.net8.0\AbstractFileSystem.Common.net8.0.csproj" />
+    <ProjectReference Include="..\..\src\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
   </ItemGroup>
 
 </Project>

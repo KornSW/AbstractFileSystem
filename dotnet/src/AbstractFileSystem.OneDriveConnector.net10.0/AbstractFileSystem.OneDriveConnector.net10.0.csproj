@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
-    <AssemblyName>KornSW.AFS.Common</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>KornSW.AFS.OneDriveConnector</AssemblyName>
     <RootNamespace>System</RootNamespace>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
   
   <PropertyGroup>
-    <PackageId>KornSW.AFS.Common</PackageId>
-    <Description>AFS.Common</Description>
-    <Product>AFS.Common</Product>
+    <PackageId>KornSW.AFS.OneDriveConnector</PackageId>
+    <Description>AFS.OneDriveConnector</Description>
+    <Product>AFS.OneDriveConnector</Product>
     <Company>(public domain)</Company>
     <Copyright>KornSW</Copyright>
     <Version>2.2.0</Version>
@@ -21,22 +21,22 @@
   </PropertyGroup>
   
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DocumentationFile>..\..\dist\bin-net6.0\KornSW.AFS.Common.xml</DocumentationFile>
-    <OutputPath>..\..\dist\bin-net6.0\</OutputPath>
+    <DocumentationFile>..\..\dist\bin-net10.0\KornSW.AFS.OneDriveConnector.xml</DocumentationFile>
+    <OutputPath>..\..\dist\bin-net10.0\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <NoWarn>1701;1702;1591</NoWarn>
     <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\..\dist\bin-net6.0\</OutputPath>
-    <DocumentationFile>..\..\dist\bin-net6.0\KornSW.AFS.Common.xml</DocumentationFile>
+    <OutputPath>..\..\dist\bin-net10.0\</OutputPath>
+    <DocumentationFile>..\..\dist\bin-net10.0\KornSW.AFS.OneDriveConnector.xml</DocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <NoWarn>1701;1702;1591</NoWarn>
     <DefineConstants>TRACE;NET5</DefineConstants>
   </PropertyGroup>
 
-  <Import Project="..\AbstractFileSystem\AbstractFileSystem.Common.projitems" Label="Shared" />
+  <Import Project="..\AbstractFileSystem.OneDriveConnector\AbstractFileSystem.OneDriveConnector.projitems" Label="Shared" />
 
   <ItemGroup>
     <Compile Remove="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs" />
@@ -51,12 +51,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageReference Include="UJMW.DynamicClient" Version="4.1.4" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="UJMW.DynamicClient" Version="5.4.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net6.0\AbstractFileSystem.RepositoryContract.net6.0.csproj" />
+    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
   </ItemGroup>
 
   <ItemGroup>
