@@ -72,7 +72,17 @@ namespace Security {
       //DefaultAccessTokenValidator.Instance = apiService;
       //Security.AccessTokenHandling.OAuthServer.
 
-      services.AddControllers();
+      UjmwHostConfiguration.AuthHeaderEvaluator = (
+        string rawAuthHeader, Type contractType, MethodInfo calledContractMethod, string callingMachine,
+        ref int httpReturnCode, ref string failedReason
+      ) => {
+        return true;
+      };
+
+      UjmwHostConfiguration.AuthHeaderEvaluator = null;
+
+
+     services.AddControllers();
 
       services.AddDynamicUjmwControllers(r => {
         r.AddControllerFor<IAfsRepository>((options) => {
@@ -209,7 +219,7 @@ namespace Security {
           .AllowAnyHeader()
       );
 
-      app.UseAuthentication(); //<< WINDOWS-AUTH
+      //app.UseAuthentication(); //<< WINDOWS-AUTH
       app.UseAuthorization();
 
       app.UseEndpoints(endpoints => {

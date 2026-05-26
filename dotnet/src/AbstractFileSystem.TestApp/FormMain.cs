@@ -94,10 +94,7 @@ namespace AFS.TestApp {
     private WebViewAspNetCoreAdapter adapter;
     private Startup startup;
     private void FormMain_Load(object sender, EventArgs e) {
-      button1_Click_1(sender, e);
-    }
-    private void button1_Click_1(object sender, EventArgs e) {
-
+ 
       FormMain formHandle = this;
       adapter = new WebViewAspNetCoreAdapter(
         typeof(Startup).Assembly,
@@ -189,6 +186,21 @@ namespace AFS.TestApp {
 
 
       //});
+
+    }
+    private void button1_Click_1(object sender, EventArgs e) {
+
+
+      Task.Run(() => {
+        HttpClient client = adapter.VirtualHttpClientFactory();
+
+        var req = new HttpRequestMessage(HttpMethod.Post, "https://app.local/afs/GetOriginIdentity");
+        req.Content = new StringContent("{ }");
+        req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        var result = client.SendAsync(req).GetAwaiter().GetResult();
+        string rest = result.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+
+      });
 
 
 
