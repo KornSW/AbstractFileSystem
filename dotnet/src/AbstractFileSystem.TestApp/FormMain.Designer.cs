@@ -40,6 +40,7 @@ namespace AFS.TestApp {
       tabPage2 = new TabPage();
       button1 = new Button();
       webView2Control = new WebView2();
+      button2 = new Button();
       panelTop.SuspendLayout();
       tabControl1.SuspendLayout();
       tabPage2.SuspendLayout();
@@ -120,6 +121,7 @@ namespace AFS.TestApp {
       // 
       // tabPage2
       // 
+      tabPage2.Controls.Add(button2);
       tabPage2.Controls.Add(button1);
       tabPage2.Controls.Add(webView2Control);
       tabPage2.Location = new System.Drawing.Point(4, 4);
@@ -153,6 +155,16 @@ namespace AFS.TestApp {
       webView2Control.TabIndex = 0;
       webView2Control.ZoomFactor = 1D;
       webView2Control.Click += this.webView2Control_Click;
+      // 
+      // button2
+      // 
+      button2.Location = new System.Drawing.Point(21, 359);
+      button2.Name = "button2";
+      button2.Size = new System.Drawing.Size(75, 23);
+      button2.TabIndex = 3;
+      button2.Text = "button2";
+      button2.UseVisualStyleBackColor = true;
+      button2.Click += this.button2_Click;
       // 
       // FormMain
       // 
@@ -188,6 +200,7 @@ namespace AFS.TestApp {
     private System.Windows.Forms.TabPage tabPage2;
     private Microsoft.Web.WebView2.WinForms.WebView2 webView2Control;
     private Button button1;
+    private Button button2;
   }
 }
 

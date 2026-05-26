@@ -94,7 +94,7 @@ namespace AFS.TestApp {
     private WebViewAspNetCoreAdapter adapter;
     private Startup startup;
     private void FormMain_Load(object sender, EventArgs e) {
- 
+
       FormMain formHandle = this;
       adapter = new WebViewAspNetCoreAdapter(
         typeof(Startup).Assembly,
@@ -209,6 +209,10 @@ namespace AFS.TestApp {
 
     private void webView2Control_Click(object sender, EventArgs e) {
 
+    }
+
+    private void button2_Click(object sender, EventArgs e) {
+      webView2Control.CoreWebView2?.GoBack();
     }
   }
 
