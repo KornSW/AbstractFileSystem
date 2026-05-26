@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.Core;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices.JavaScript;
@@ -80,19 +81,18 @@ namespace AFS.TestApp {
     private IHost _Host;
     private bool _IsDisposed;
 
+    //BUG https://github.com/MicrosoftEdge/WebView2Feedback/issues/2381?utm_source=chatgpt.com
+    // whve tomeouts when navigation to fake-urls under http/https schemes, because WebView2 tries
+    // tomake domain-checks (takes 3secs) BEFORE out handler will be called!
 
-
-
-    //private string _BaseAddress = "https://localhost";
-    //private string _BaseAddress = "https://" + Guid.NewGuid().ToString().Substring(0,8) + ".localhost";
-
-
-    private string _BaseAddress = "https://app.local";
-    //private string _BaseAddress = "app://local";
+    private readonly string _BaseAddress;
+    private readonly bool _BaseAddressHasCustomScheme;
 
     private Func<HttpClient> _HttpClientFactory;
 
     private readonly bool _ForceKeepingOriginalWindow = true;
+
+    private static int[] _RedirectStatusCodes = new int[] { 301, 302, 303, 307, 308 };
 
     public Func<HttpClient> VirtualHttpClientFactory {
       get {
@@ -106,8 +106,21 @@ namespace AFS.TestApp {
     public WebViewAspNetCoreAdapter(
       Assembly primaryAspApplicationAssembly,
       Action<ConfigureServiceArguments> onConfigureServices,
-      Action<RunApplicationArguments> onRunApplication
+      Action<RunApplicationArguments> onRunApplication,
+      string baseAddress = "app://local"
     ) {
+
+      _BaseAddress = baseAddress;
+      if (!_BaseAddress.EndsWith("/")) {
+        _BaseAddress = _BaseAddress + "/";
+      }
+      string scheme = _BaseAddress.Substring(0, _BaseAddress.IndexOf(':'));
+
+      _BaseAddressHasCustomScheme = (
+        !scheme.Equals("https", StringComparison.CurrentCultureIgnoreCase) &&
+        !scheme.Equals("http", StringComparison.CurrentCultureIgnoreCase)
+      );
+
 
       //WAY 1 - LOW LAYER - NO ACCESS TO CONFIGURATION
       //IHostBuilder lowLayerHostBuilder = Host.CreateDefaultBuilder();
@@ -257,10 +270,7 @@ namespace AFS.TestApp {
 
         string scheme = _BaseAddress.Substring(0, _BaseAddress.IndexOf(':'));
 
-        if (
-          !scheme.Equals("https", StringComparison.CurrentCultureIgnoreCase) &&
-          !scheme.Equals("http", StringComparison.CurrentCultureIgnoreCase)
-         ) {
+        if (_BaseAddressHasCustomScheme) {
 
           //when using custom schemes (like 'app:') we need to initialize an dedicated 'environment' supporting this...
 
@@ -403,9 +413,10 @@ namespace AFS.TestApp {
       //  DevLogger.LogTrace($"Web message received: {e.WebMessageAsJson}");
       //};
 
-      if (!_BaseAddress.EndsWith("/")) {
-        _BaseAddress = _BaseAddress + "/";
-      }
+
+      //if (!_BaseAddress.EndsWith("/")) {
+      //  _BaseAddress = _BaseAddress + "/";
+      //}
 
       //coreWebView2.AddHostObjectToScript
       //coreWebView2.AddScriptToExecuteOnDocumentCreatedAsync
@@ -436,126 +447,6 @@ namespace AFS.TestApp {
       coreWebView2.WebResourceRequested -= this.OnWebResourceRequested;
       coreWebView2.WindowCloseRequested -= this.UnwireWindow;
     }
-
-    /// <summary>
-    /// Intercepts top-level navigations before WebView2 tries real DNS resolution.
-    /// </summary>
-    //private void OnNavigationStarting(
-    //  object sender,
-    //  CoreWebView2NavigationStartingEventArgs e
-    //) {
-    //  Uri uri;
-
-    //  if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out uri)) {
-    //    return;
-    //  }
-
-    //  if (!string.Equals(uri.Host, "app.local", StringComparison.OrdinalIgnoreCase)) {
-    //    return;
-    //  }
-
-    //  e.Cancel = true;
-
-    //  CoreWebView2 coreWebView2 = (CoreWebView2)sender;
-
-    //  try {
-
-    //    HttpRequestMessage requestMessage = new HttpRequestMessage(HttpMethod.Get, uri);
-
-
-
-    //    Task<HttpResponseMessage> responseAwaitingTaks;
-
-    //  DevLogger.LogTrace($"{DateTime.Now.Second} GetTestClient()");
-    //  using (HttpClient client = _HttpClientFactory()) {
-
-    //    //Task<HttpResponseMessage> responseAwaitingTaks = this._HttpClient.SendAsync(requestMessage);
-    //    DevLogger.LogTrace($"{DateTime.Now.Second} REQUEST (SendAsync): {requestMessage.RequestUri}");
-    //    responseAwaitingTaks = _Host.GetTestClient().SendAsync(requestMessage);
-
-    //    while (!responseAwaitingTaks.IsCompleted) {
-    //      Application.DoEvents();
-    //      Thread.Sleep(1);
-    //    }
-
-    //  }
-
-    //  HttpResponseMessage responseMessage = responseAwaitingTaks.Result;
-    //  DevLogger.LogTrace($"{DateTime.Now.Second} RESPONSE '{responseMessage.ReasonPhrase}' from: {requestMessage.RequestUri}");
-
-    //  //Action stepBack = () => {
-
-    //  Stream responseStream = responseMessage.Content.ReadAsStream();
-    //  string responseHeaders = this.BuildResponseHeaderString(responseMessage);
-
-
-
-    //    byte[] responseBytes =  responseMessage.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
-
-    //    string html =  Encoding.UTF8.GetString(responseBytes);
-
-    //    coreWebView2.NavigateToString(html);
-    //  }
-    //  catch (Exception ex) {
-    //    DevLogger.LogError(ex);
-
-    //    coreWebView2.NavigateToString(
-    //      "<html><body><h1>Navigation failed</h1></body></html>"
-    //    );
-    //  }
-    //}
-
-
-
-
-    //private async void OnWebResourceRequested(
-    //  object sender,
-    //  CoreWebView2WebResourceRequestedEventArgs e
-    //) {
-    //  CoreWebView2 coreWebView = (CoreWebView2)sender;
-    //  CoreWebView2Deferral deferral = e.GetDeferral();
-    //  HttpClient client = _HttpClientFactory();
-    //  try {
-
-    //    HttpRequestMessage requestMessage = this.CreateRequestMessage(e.Request);
-
-    //    HttpResponseMessage responseMessage = await client.SendAsync(requestMessage);
-
-    //    byte[] responseBytes = await responseMessage.Content.ReadAsByteArrayAsync();
-
-    //    MemoryStream responseStream = new MemoryStream(responseBytes);
-
-    //    string responseHeaders = this.BuildResponseHeaderString(responseMessage);
-
-    //    e.Response = coreWebView.Environment.CreateWebResourceResponse(
-    //      responseStream,
-    //      (int)responseMessage.StatusCode,
-    //      responseMessage.ReasonPhrase,
-    //      responseHeaders
-    //    );
-
-    //  }
-    //  catch (Exception ex) {
-    //    DevLogger.LogError(ex);
-
-    //    byte[] errorBytes = Encoding.UTF8.GetBytes(
-    //      "Internal WebView ASP.NET Core adapter error."
-    //    );
-
-    //    MemoryStream errorStream = new MemoryStream(errorBytes);
-
-    //    e.Response = coreWebView.Environment.CreateWebResourceResponse(
-    //      errorStream,
-    //      500,
-    //      "Internal Server Error",
-    //      "Content-Type: text/plain\r\n"
-    //    );
-    //  }
-    //  finally {
-    //    deferral.Complete();
-    //    client.Dispose();
-    //  }
-    //}
 
     private AsyncLocal<string> _Navigating = new AsyncLocal<string>();
 
@@ -588,158 +479,14 @@ namespace AFS.TestApp {
         return;
       }
 
-      //if (!e.Uri.StartsWith("https://")) {
-      //  e.Cancel = true;
-      //  coreWebView2.Navigate("app:" + e.Uri.Substring(6));
-      //  return;
-      //}
-
-
       if (!e.Uri.StartsWith(_BaseAddress)) {
         return;
       }
 
-
-
-
-
-    
       return;
       //WORKARROUND FOR: https://github.com/MicrosoftEdge/WebView2Feedback/issues/2381?utm_source=chatgpt.com
 
-      if(_Navigating.Value == e.Uri) {
-        return;
-      }
 
-      // string encodedHtml = Convert.ToBase64String(Encoding.UTF8.GetBytes(html));
-      // string script = "window.location.href = 'data:text/html;base64," + encodedHtml + "';";
-
-
-      e.Cancel = true;
-      _Navigating.Value = e.Uri;
-
-      //coreWebView2.ExecuteScriptAsync($"window.location.href = '{e.Uri}'");
-
-      string escapedUri = Newtonsoft.Json.JsonConvert.SerializeObject(e.Uri.Replace("http","app"));
-
-      string script =
-        "(function() {" +
-        "  var target = " + escapedUri + ";" +
-        "  if (window.location.href != target) {" +
-        "    window.location.href = target;" +
-        "  }" +
-        "})();";
-
-      coreWebView2.ExecuteScriptAsync(script);
-
-
-      return;
-
-      try {
-        Func<Uri, HttpResponseMessage> sendWithRedirects = (Uri initialUri) => {
-          const int MaxRedirectCount = 20;
-
-          Uri currentUri = initialUri;
-          HttpResponseMessage responseMessage = null;
-
-          for (int redirectIndex = 0; redirectIndex < MaxRedirectCount; redirectIndex++) {
-            HttpRequestMessage requestMessage = new HttpRequestMessage(HttpMethod.Get, currentUri);
-
-            DevLogger.LogTrace($"{DateTime.Now.Second} GetTestClient()");
-
-            using (HttpClient client = _HttpClientFactory()) {
-              DevLogger.LogTrace($"{DateTime.Now.Second} REQUEST (SendAsync): {requestMessage.RequestUri}");
-
-              Task<HttpResponseMessage> responseAwaitingTaks =
-                client.SendAsync(requestMessage);
-
-              while (!responseAwaitingTaks.IsCompleted) {
-                Application.DoEvents();
-                Thread.Sleep(1);
-              }
-
-              responseMessage = responseAwaitingTaks.Result;
-            }
-
-            DevLogger.LogTrace($"{DateTime.Now.Second} RESPONSE '{responseMessage.ReasonPhrase}' from: {requestMessage.RequestUri}");
-
-            int statusCode = (int)responseMessage.StatusCode;
-
-            bool isRedirect = false;
-
-            if (statusCode == 301) {
-              isRedirect = true;
-            }
-
-            if (statusCode == 302) {
-              isRedirect = true;
-            }
-
-            if (statusCode == 303) {
-              isRedirect = true;
-            }
-
-            if (statusCode == 307) {
-              isRedirect = true;
-            }
-
-            if (statusCode == 308) {
-              isRedirect = true;
-            }
-
-            if (!isRedirect) {
-              return responseMessage;
-            }
-
-            if (responseMessage.Headers.Location == null) {
-              return responseMessage;
-            }
-
-            Uri redirectUri = responseMessage.Headers.Location;
-
-            if (!redirectUri.IsAbsoluteUri) {
-              redirectUri = new Uri(currentUri, redirectUri);
-            }
-
-            DevLogger.LogTrace($"{DateTime.Now.Second} REDIRECT: {currentUri} -> {redirectUri}");
-
-            responseMessage.Dispose();
-
-            currentUri = redirectUri;
-          }
-
-          throw new InvalidOperationException("The maximum redirect count was exceeded.");
-        };
-
-        HttpResponseMessage responseMessage = sendWithRedirects(new Uri(e.Uri));
-
-        byte[] responseBytes =
-          responseMessage.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
-
-        string html = Encoding.UTF8.GetString(responseBytes);
-
-       
-
-        //CoreWebView2WebResourceRequest request =
-        //  coreWebView2.Environment.CreateWebResourceRequest(
-        //    "https://app.local/docs",
-        //    "GET",
-        //    null,
-        //    "Accept: text/html\r\n"
-        //  );
-        //coreWebView2.NavigateWithWebResourceRequest(request);
-
-        coreWebView2.NavigateToString(html);
-
-
-      }
-      catch (Exception ex) {
-        DevLogger.LogError(ex);
-
-        coreWebView2.NavigateToString(
-          "<html><body><h1>Navigation failed</h1></body></html>"
-        );
-      }
     }
 
     private void OnWebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e) {
@@ -751,8 +498,6 @@ namespace AFS.TestApp {
       lock (_FormsPerCoreWebview) {
         _FormsPerCoreWebview.TryGetValue(coreWebView, out parentForm);
       }
-
-      //HttpRequestMessage requestMessage = this.CreateRequestMessage(e.Request);
 
       //ACHTUNG: stream des WebViewRequest muss komplett gepuffert werden bevor wir ihn in die asp-engine leiten, sonst friert alles ein!
       HttpRequestMessage requestMessage = this.CreateBufferedRequestMessage(e.Request);
@@ -780,73 +525,64 @@ namespace AFS.TestApp {
           HttpResponseMessage responseMessage = responseAwaitingTaks.Result;
           DevLogger.LogTrace($"{DateTime.Now.Second} RESPONSE '{responseMessage.ReasonPhrase}' from: {requestMessage.RequestUri}");
 
-          //Action stepBack = () => {
+          int statusCode = (int)responseMessage.StatusCode;
 
-            Stream responseStream = responseMessage.Content.ReadAsStream();
-            string responseHeaders = this.BuildResponseHeaderString(responseMessage);
+          Stream responseStream = responseMessage.Content.ReadAsStream();
+          string responseHeaders = this.BuildResponseHeaderString(responseMessage);
 
-            e.Response = coreWebView.Environment.CreateWebResourceResponse(
-              responseStream,
-              (int)responseMessage.StatusCode,
-              responseMessage.ReasonPhrase,
-              responseHeaders
-            );
+          e.Response = coreWebView.Environment.CreateWebResourceResponse(
+            responseStream,
+            (int)responseMessage.StatusCode,
+            responseMessage.ReasonPhrase,
+            responseHeaders
+          );
 
-            DevLogger.LogTrace($"{DateTime.Now.Second} deferral.Complete()");
-            deferral.Complete();
-          //};
+          DevLogger.LogTrace($"{DateTime.Now.Second} deferral.Complete()");
+          deferral.Complete();
 
-          //if (parentForm != null) {
-          //  parentForm.Invoke(stepBack);
-          //}
-          //else {
-          //  stepBack.Invoke();
-          //}
+          if (_BaseAddressHasCustomScheme && _RedirectStatusCodes.Contains((int)responseMessage.StatusCode)) {
+            //when using custom schemes (like 'app:') we need to handle redirects manually,
+            //because WebView2 only supports this for http/https schemes...
+
+            Uri redirectUri = responseMessage.Headers.Location;
+
+            if (!redirectUri.IsAbsoluteUri) {
+              redirectUri = new Uri(requestMessage.RequestUri, redirectUri);
+            }
+            string browserRedirectUri = redirectUri.AbsoluteUri;
+            DevLogger.LogTrace($"Manually processing internal Redirect to: {browserRedirectUri}");
+            coreWebView.Navigate(browserRedirectUri);
+
+          }
 
         }
         catch (Exception ex) {
           DevLogger.LogError(ex);
 
-          Action stepBackOnError = () => {
+          string errorMessage = $"Internal Server Error";
 
-            string errorMessage = $"Internal Server Error";
+          //UNSAFE
+          errorMessage = ex.Message;
 
-            //UNSAFE
-            errorMessage = ex.Message;
+          string errorPageHtml = $"<html><body><p>{errorMessage}</p></body></html>";
 
-            string errorPageHtml = $"<html><body><p>{errorMessage}</p></body></html>";
+          byte[] errorBytes = Encoding.UTF8.GetBytes(errorPageHtml);
+          MemoryStream errorStream = new MemoryStream(errorBytes);
 
-            byte[] errorBytes = Encoding.UTF8.GetBytes(errorPageHtml);
-            MemoryStream errorStream = new MemoryStream(errorBytes);
+          e.Response = coreWebView.Environment.CreateWebResourceResponse(
+            errorStream,
+            500,
+            errorMessage,
+            "Content-Type: text/html\r\n"
+          );
 
-            e.Response = coreWebView.Environment.CreateWebResourceResponse(
-              errorStream,
-              500,
-              errorMessage,
-              "Content-Type: text/html\r\n"
-            );
+          deferral.Complete();
 
-            deferral.Complete();
-          };
-
-          if (parentForm != null) {
-            parentForm.Invoke(stepBackOnError);
-          }
-          else {
-            stepBackOnError.Invoke();
-          }
         }
       };
-      
-      
+
       //dont wait to avoid blocking whe messageloop     
-
-      //Task.Run(requestProxyMethod);
-
       Task.Run(() => parentForm.Invoke(requestProxyMethod));
-
-      //parentForm.Invoke(requestProxyMethod);
-
 
     }
 
@@ -881,9 +617,9 @@ namespace AFS.TestApp {
       HttpMethod method = new HttpMethod(webViewRequest.Method);
 
       string uriToRedirect = webViewRequest.Uri;
-      if (uriToRedirect.StartsWith("app:")) {
-        uriToRedirect = "https:" + uriToRedirect.Substring(4);
-      }
+      //if (uriToRedirect.StartsWith("app:")) {
+      //  uriToRedirect = "https:" + uriToRedirect.Substring(4);
+      //}
 
       HttpRequestMessage requestMessage = new HttpRequestMessage(method, uriToRedirect);
 
