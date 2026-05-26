@@ -71,28 +71,33 @@ namespace AFS.TestApp {
 
   }
 
-
   /// <summary>
   /// Hosts the shared ASP.NET Core pipeline in-memory and bridges WebView2 requests into it.
   /// </summary>
   public sealed class WebViewAspNetCoreAdapter : IDisposable {
 
-    private readonly CancellationTokenSource _HostCancellationTokenSource = new CancellationTokenSource();
-    private IHost _Host;
-    private bool _IsDisposed;
-
     //BUG https://github.com/MicrosoftEdge/WebView2Feedback/issues/2381?utm_source=chatgpt.com
     // whve tomeouts when navigation to fake-urls under http/https schemes, because WebView2 tries
     // tomake domain-checks (takes 3secs) BEFORE out handler will be called!
-
     private readonly string _BaseAddress;
+
     private readonly bool _BaseAddressHasCustomScheme;
+
+    private readonly CancellationTokenSource _HostCancellationTokenSource = new CancellationTokenSource();
+
+    private IHost _Host;
+
+    private bool _IsDisposed;
 
     private Func<HttpClient> _HttpClientFactory;
 
     private readonly bool _ForceKeepingOriginalWindow = true;
 
-    private static int[] _RedirectStatusCodes = new int[] { 301, 302, 303, 307, 308 };
+    private readonly int[] _RedirectStatusCodes = new int[] { 301, 302, 303, 307, 308 };
+
+    private readonly List<Microsoft.Web.WebView2.WinForms.WebView2> _AttachedWebviews = new List<Microsoft.Web.WebView2.WinForms.WebView2>();
+   
+    private readonly Dictionary<CoreWebView2, System.Windows.Forms.Form> _FormsPerCoreWebview = new Dictionary<CoreWebView2, Form>();
 
     public Func<HttpClient> VirtualHttpClientFactory {
       get {
@@ -121,18 +126,6 @@ namespace AFS.TestApp {
         !scheme.Equals("http", StringComparison.CurrentCultureIgnoreCase)
       );
 
-
-      //WAY 1 - LOW LAYER - NO ACCESS TO CONFIGURATION
-      //IHostBuilder lowLayerHostBuilder = Host.CreateDefaultBuilder();
-      //IConfiguration noWayToGetAConfigurationHere = null;
-      //lowLayerHostBuilder.ConfigureWebHostDefaults(
-      //  (IWebHostBuilder webBuilder) => WebHostDefaultsConfigurator(
-      //    webBuilder, onCunfigureServices, onRunApplication, noWayToGetAConfigurationHere
-      //  )
-      //);
-      //IHost lowLayerHost = lowLayerHostBuilder.Start();
-
-
       WebApplicationOptions options = new WebApplicationOptions {
         EnvironmentName = Environments.Development,
         //WebRootPath = "im dateisystem",
@@ -140,21 +133,17 @@ namespace AFS.TestApp {
         ApplicationName = primaryAspApplicationAssembly.FullName
       };
 
-      //WAY 2 - HIGH LAYER (alias 'MinimalHosting')
       WebApplicationBuilder builder = WebApplication.CreateBuilder(options);
       IWebHostBuilder fromAsp = builder.WebHost;
       IConfiguration config = builder.Configuration;
+
       WebHostDefaultsConfigurator(
         fromAsp, onConfigureServices, onRunApplication, config
       );
-      //IWebHost webHost = builder.WebHost.Start();
+
       WebApplication application = builder.Build();
 
-
-
-
-    //  application.MapGet("/__ping", () => "pong"); //TEMP
-
+      //application.MapGet("/__ping", () => "pong"); //TEMP
 
       onRunApplication(new RunApplicationArguments(
         application,
@@ -166,7 +155,6 @@ namespace AFS.TestApp {
       ));
 
       Thread hostThread = new Thread(
-      //Task.Run(
         () => {
           Thread.CurrentThread.IsBackground = true;
           Thread.CurrentThread.SetApartmentState(ApartmentState.MTA);
@@ -183,20 +171,14 @@ namespace AFS.TestApp {
             HttpClient newClient;
             //newClient = application.GetTestClient();
             newClient =  _Host.GetTestClient();
-
             //HttpMessageHandler handler = testServer.CreateHandler();
             //newClient = new HttpClient(handler);
 
             newClient.BaseAddress = new Uri(_BaseAddress);
 
-            //newClient.BaseAddress = new Uri("https://app.local/");
-
             newClient.Timeout = TimeSpan.FromSeconds(30);
             return newClient;
           };
-
-          //host.RunAsync(_HostCancellationTokenSource.Token);
-          //_Host.Run();
 
           application.Run();
         }//, _HostCancellationTokenSource.Token
@@ -215,38 +197,14 @@ namespace AFS.TestApp {
       IConfiguration config
     ) {
 
-        webBuilder.UseTestServer();
+      webBuilder.UseTestServer();
 
-        webBuilder.ConfigureServices(
-          (WebHostBuilderContext context, IServiceCollection services)=>
-            onConfigureServices(new ConfigureServiceArguments(services, config))
-        );
+      webBuilder.ConfigureServices(
+        (WebHostBuilderContext context, IServiceCollection services)=>
+          onConfigureServices(new ConfigureServiceArguments(services, config))
+      );
 
-        //webBuilder.Configure(
-        //  (WebHostBuilderContext context, IApplicationBuilder applicationBuilder) => {
-
-        //    IServiceProvider services = applicationBuilder.ApplicationServices;
-        //    IWebHostEnvironment hostingEnvironment = context.HostingEnvironment;
-
-        //    IHostApplicationLifetime applicationLifetime = services.GetRequiredService<IHostApplicationLifetime>();
-        //    ILoggerFactory loggerFactory = services.GetRequiredService<ILoggerFactory>();
-
-        //    onRunApplication(new RunApplicationArguments(
-        //      applicationBuilder,
-        //      services,
-        //      config,
-        //      applicationLifetime,
-        //      hostingEnvironment,
-        //      loggerFactory
-        //    ));
-
-        //  }
-        //);
     }
-
-    private static List<Microsoft.Web.WebView2.WinForms.WebView2> _AttachedWebviews = new List<Microsoft.Web.WebView2.WinForms.WebView2>();
-    private static Dictionary<CoreWebView2, System.Windows.Forms.Form> _FormsPerCoreWebview = new Dictionary<CoreWebView2, Form>();
-
 
     public void Attach(Microsoft.Web.WebView2.WinForms.WebView2 webView2, string navigateTo = "/") {
 
@@ -362,41 +320,41 @@ namespace AFS.TestApp {
 
     private void ConfigureNewWindow(CoreWebView2 coreWebView2) {
 
+      //coreWebView2.SetVirtualHostNameToFolderMapping("app.local", "wwwroot", CoreWebView2HostResourceAccessKind.Allow);
+
       coreWebView2.Settings.AreDevToolsEnabled = true;
       coreWebView2.Settings.IsWebMessageEnabled = true;
       coreWebView2.Settings.AreDefaultContextMenusEnabled = true;
-      //coreWebView2.Settings.AreBrowserAcceleratorKeysEnabled
       coreWebView2.Settings.AreDefaultScriptDialogsEnabled = true;
       coreWebView2.Settings.AreHostObjectsAllowed = true;
-      //coreWebView2.Settings.IsPasswordAutosaveEnabled
       coreWebView2.Settings.IsBuiltInErrorPageEnabled = false;
-      // coreWebView2.Settings.IsNonClientRegionSupportEnabled = true;
       coreWebView2.Settings.IsStatusBarEnabled = true;
-      //coreWebView2.Settings.IsScriptEnabled
       coreWebView2.Settings.IsReputationCheckingRequired = false;
-      //coreWebView2.Profile.CookieManager.AddOrUpdateCookie
-      // coreWebView2.Profile.DefaultDownloadFolderPath
-      // coreWebView2.Profile.AddBrowserExtensionAsync
-      // coreWebView2.Profile.ProfileName
-       coreWebView2.Profile.IsPasswordAutosaveEnabled = false;
-      // coreWebView2.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light;
       coreWebView2.Settings.UserAgent = $"WebViewAspNetCoreAdapter/{typeof(WebViewAspNetCoreAdapter).Assembly.GetName().Version} ({coreWebView2.Settings.UserAgent})";
-      
+      //coreWebView2.Settings.IsScriptEnabled
+      //coreWebView2.Settings.IsNonClientRegionSupportEnabled = true;   
+      //coreWebView2.Settings.IsPasswordAutosaveEnabled
+      //coreWebView2.Settings.AreBrowserAcceleratorKeysEnabled
+
+      coreWebView2.Profile.IsPasswordAutosaveEnabled = false;
+      //coreWebView2.Profile.CookieManager.AddOrUpdateCookie
+      //coreWebView2.Profile.DefaultDownloadFolderPath
+      //coreWebView2.Profile.AddBrowserExtensionAsync
+      //coreWebView2.Profile.ProfileName
+      //coreWebView2.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light;
+
       //coreWebView2.LaunchingExternalUriScheme += (object sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e) => {
-      //  //sowas wie onenote:// etc.
       //  DevLogger.LogTrace($"Launching external URI scheme: {e.Uri} from origin {e.InitiatingOrigin}");
       //};
-
       //coreWebView2.DocumentTitleChanged += (object sender, object e) => {
       //  DevLogger.LogTrace($"Document title changed: {coreWebView2.DocumentTitle}");
       //};
-
       //coreWebView2.NavigationCompleted += (object sender, CoreWebView2NavigationCompletedEventArgs e) => {
       //  DevLogger.LogTrace($"Navigation to {coreWebView2.Source} completed with status code: {e.HttpStatusCode}");
       //};
-      // coreWebView2.Environment.BrowserProcessExited += (sender, e) => { }
-      //coreWebView2.SetVirtualHostNameToFolderMapping("app.local", "wwwroot", CoreWebView2HostResourceAccessKind.Allow);
-
+      // coreWebView2.Environment.BrowserProcessExited += (sender, e) => {
+      //   DevLogger.LogError("WebView2 browser process exited unexpectedly.");
+      // }
       //coreWebView2.BasicAuthenticationRequested += (object sender, CoreWebView2BasicAuthenticationRequestedEventArgs e) => {
       //  DevLogger.LogTrace($"Basic auth requested for {e.Uri}");
       //};
@@ -413,24 +371,14 @@ namespace AFS.TestApp {
       //  DevLogger.LogTrace($"Web message received: {e.WebMessageAsJson}");
       //};
 
-
-      //if (!_BaseAddress.EndsWith("/")) {
-      //  _BaseAddress = _BaseAddress + "/";
-      //}
-
       //coreWebView2.AddHostObjectToScript
+
       //coreWebView2.AddScriptToExecuteOnDocumentCreatedAsync
-
-
 
       coreWebView2.AddWebResourceRequestedFilter(
         _BaseAddress + "*",
         CoreWebView2WebResourceContext.All
       );
-      //coreWebView2.AddWebResourceRequestedFilter(
-      //   "app://app.local/*",
-      //  CoreWebView2WebResourceContext.All
-      //);
 
       coreWebView2.NewWindowRequested += this.OnNewWindowRequested;
       coreWebView2.NavigationStarting += this.OnNavigationStarting;
@@ -450,43 +398,9 @@ namespace AFS.TestApp {
 
     private AsyncLocal<string> _Navigating = new AsyncLocal<string>();
 
-    private void OnNavigationStarting(
-      object sender,
-      CoreWebView2NavigationStartingEventArgs e
-    ) {
+    private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e) {
       CoreWebView2 coreWebView2 = (CoreWebView2)sender;
-
-      DevLogger.LogTrace($"Navigating to: {e.Uri}");
-      return;
-
-      if (e.Uri.StartsWith(_BaseAddress)) {
-        string appUriInsteadOfHttps = "app:" + e.Uri.Substring(6);
-
-        e.Cancel = true;
-
-
-        string escapedUri2 = Newtonsoft.Json.JsonConvert.SerializeObject(e.Uri.Replace("http", "app"));
-        string script2 =
-          "(function() {" +
-          "  var target = " + escapedUri2 + ";" +
-          "  if (window.location.href != target) {" +
-          "    window.location.href = target;" +
-          "  }" +
-          "})();";
-
-        coreWebView2.ExecuteScriptAsync(script2);
-
-        return;
-      }
-
-      if (!e.Uri.StartsWith(_BaseAddress)) {
-        return;
-      }
-
-      return;
-      //WORKARROUND FOR: https://github.com/MicrosoftEdge/WebView2Feedback/issues/2381?utm_source=chatgpt.com
-
-
+      DevLogger.LogTrace($"Navigating to: {e.Uri}");  
     }
 
     private void OnWebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e) {
@@ -586,42 +500,11 @@ namespace AFS.TestApp {
 
     }
 
-    /// <summary>
-    /// Converts a WebView2 request into an HttpRequestMessage.
-    /// </summary>
-    private HttpRequestMessage CreateRequestMessage(CoreWebView2WebResourceRequest webViewRequest) {
-      HttpMethod method = new HttpMethod(webViewRequest.Method);
-      HttpRequestMessage requestMessage = new HttpRequestMessage(method, webViewRequest.Uri);
-
-      if (webViewRequest.Content != null) {
-        requestMessage.Content = new StreamContent(webViewRequest.Content);
-      }
-
-      foreach (System.Collections.Generic.KeyValuePair<string, string> header in webViewRequest.Headers) {
-        bool wasAdded = requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value);
-
-        if (!wasAdded && requestMessage.Content != null) {
-          requestMessage.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
-      }
-
-      return requestMessage;
-    }
-
-    /// <summary>
-    /// Converts a WebView2 request into a fully buffered HttpRequestMessage.
-    /// </summary>
-    private HttpRequestMessage CreateBufferedRequestMessage(
-      CoreWebView2WebResourceRequest webViewRequest
-    ) {
+    private HttpRequestMessage CreateBufferedRequestMessage(CoreWebView2WebResourceRequest webViewRequest) {
       HttpMethod method = new HttpMethod(webViewRequest.Method);
 
-      string uriToRedirect = webViewRequest.Uri;
-      //if (uriToRedirect.StartsWith("app:")) {
-      //  uriToRedirect = "https:" + uriToRedirect.Substring(4);
-      //}
-
-      HttpRequestMessage requestMessage = new HttpRequestMessage(method, uriToRedirect);
+      string uri = webViewRequest.Uri;
+      HttpRequestMessage requestMessage = new HttpRequestMessage(method, uri);
 
       byte[] requestBodyBytes = Array.Empty<byte>();
 
@@ -653,9 +536,6 @@ namespace AFS.TestApp {
       return requestMessage;
     }
 
-    /// <summary>
-    /// Builds the raw response header block required by WebView2.
-    /// </summary>
     private string BuildResponseHeaderString(HttpResponseMessage responseMessage) {
       StringBuilder builder = new StringBuilder();
 
