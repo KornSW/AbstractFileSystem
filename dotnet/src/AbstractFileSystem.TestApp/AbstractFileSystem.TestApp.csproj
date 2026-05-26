@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
-    <BaseOutputPath>..\..\dist\bin-net6.0</BaseOutputPath>
+    <BaseOutputPath>..\..\dist\bin-net8.0</BaseOutputPath>
     <AssemblyName>KornSW.AFS.TestApp</AssemblyName>
     <Title>AuthTest</Title>
     <ApplicationIcon>appicon.ico</ApplicationIcon>
@@ -26,15 +26,35 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\test\AbstractFileSystem.DemoWebService\Startup.cs" Link="Web\Startup.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="appicon.ico" />
   </ItemGroup>
 
   <ItemGroup>
+
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="SmartStandards.Logging" Version="3.4.3" />
     <PackageReference Include="UJMW.DynamicClient" Version="5.4.0" />
+
+    <!-- THIS APP CONTAINS AN SEAMLESS BROWSER CONTROL WITHIN ITS UI -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.0" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.OpenApi" Version="1.6.23" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.4" />
+    <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.4" />
+    
+    <PackageReference Include="UJMW.DynamicController" Version="5.4.0" />
+    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="5.1.0" />
+    <PackageReference Include="SmartStandards.Logging.AspSupport" Version="3.4.3" />
+    
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AbstractFileSystem.MvcSupport.net8.0\AbstractFileSystem.MvcSupport.net8.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.net8.0\AbstractFileSystem.Common.net8.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.WinFormsClient.net8.0\AbstractFileSystem.WinFormsClient.net8.0.csproj" />

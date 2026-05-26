@@ -53,6 +53,8 @@ namespace Microsoft.AspNetCore.AfsSupport {
         return new NotFoundFileInfo(subpath);
       }
 
+
+      return new NotFoundFileInfo(subpath);
       throw new NotImplementedException();
       //StringBuilder stringBuilder = new StringBuilder(_baseNamespace.Length + subpath.Length);
       //stringBuilder.Append(_baseNamespace);

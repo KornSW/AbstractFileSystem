@@ -9,10 +9,12 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Configuration;
 using System.IO;
+using Logging.SmartStandards.AspSupport;
+using Logging.SmartStandards;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using Microsoft.OpenApi.Writers;
-using Security.AccessTokenHandling;
-using Microsoft.AspNetCore.Authentication.Negotiate;
+//using Security.AccessTokenHandling;
+//using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using System.Collections.Generic;
@@ -42,14 +44,14 @@ namespace Security {
 
     public void ConfigureServices(IServiceCollection services) {
 
-      services.AddLogging();
+      services.AddSmartStandardsLogging(_Configuration);
 
       _ApiVersion = typeof(IAfsRepository).Assembly.GetName().Version;
 
       string outDir = AppDomain.CurrentDomain.BaseDirectory;
 
       var localRepo = new AfsLocalRepository(
-        _Configuration.GetValue<string>("AfsRootDir")
+        _Configuration.GetValue<string>("AfsRootDir","C:\\Temp")
       );
 
       //services.AddSingleton<IAccessTokenIntrospector>(????);
@@ -73,12 +75,11 @@ namespace Security {
       services.AddControllers();
 
       services.AddDynamicUjmwControllers(r => {
-        r.AddControllerFor<IAfsRepository>(
-          new DynamicUjmwControllerOptions {
-            EnableRequestSidechannel = false,
-            EnableResponseSidechannel = false
-          }
-        );
+        r.AddControllerFor<IAfsRepository>((options) => {
+          options.ControllerRoute = "afs";
+          options.EnableRequestSidechannel = false;
+          options.EnableResponseSidechannel = false;
+        });
       });
 
       services.AddSwaggerGen(c => {
@@ -150,10 +151,10 @@ namespace Security {
     // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
     public void Configure(IApplicationBuilder app, IWebHostEnvironment env, ILoggerFactory loggerfactory) {
 
-      var logFileFullName = _Configuration.GetValue<string>("LogFileName");
-      var logDir = Path.GetFullPath(Path.GetDirectoryName(logFileFullName));
-      Directory.CreateDirectory(logDir);
-      loggerfactory.AddFile(logFileFullName);
+      //var logFileFullName = _Configuration.GetValue<string>("LogFileName");
+      //var logDir = Path.GetFullPath(Path.GetDirectoryName(logFileFullName));
+      //Directory.CreateDirectory(logDir);
+      //app.add
 
       //required for the www-root
       app.UseStaticFiles();
@@ -162,7 +163,7 @@ namespace Security {
         app.UseDeveloperExceptionPage();
       }
 
-      if (_Configuration.GetValue<bool>("EnableSwaggerUi")) {
+      if (_Configuration.GetValue<bool>("EnableSwaggerUi", true)) {
         var baseUrl = _Configuration.GetValue<string>("BaseUrl");
 
         app.UseSwagger(o => {

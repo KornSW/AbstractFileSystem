@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Binders;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Abstraction;
 
@@ -30,19 +31,15 @@ namespace Microsoft.AspNetCore.AfsSupport {
         RequestPath = baseUrl.TrimEnd('/') //die sub-route unter der die dateien gehostet werden
       };
 
-
-
-
-
-
-
       app.UseSpaStaticFiles(sfo);
 
 
-      //app.MapFallbackToFile("index.html");
+     // app.MapFallbackToFile("index.html");
 
 
 
+
+      //evtl einfach eigenen controller!!!
 
 
 
