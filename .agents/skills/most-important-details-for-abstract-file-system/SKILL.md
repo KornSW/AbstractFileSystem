@@ -12,6 +12,7 @@ description: Project-specific implementation details, constraints and pitfalls f
 - `doc/versioninfo.json`: generated versioning artifact - do not edit manually.
 - `doc/afs-explorer.md`: documentation of the AFS-Explorer (requirements, architecture, artifacts).
 - Future concepts belong to `doc/epics/epic-<title>.md`.
+- `doc/backlog.md`: concrete next steps / open design debts (smaller than an epic).
 
 ## Code structure
 

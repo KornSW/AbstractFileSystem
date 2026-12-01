@@ -427,8 +427,7 @@ namespace System.IO.Abstraction {
     private Dictionary<string, string> LoadFileAttributes(string fileKey, string[] includedAttributeNames) {
       var attribs = new Dictionary<string, string>();
       string fileFullNameInFsStyle = this.fileKeyToFileFullName(fileKey);
-      var fi = new FileInfo(fileFullNameInFsStyle);
-   
+
       if(includedAttributeNames.Contains(AfsWellknownAttributeNames.FileFullName))
         attribs[AfsWellknownAttributeNames.FileFullName] = fileKey;
 
@@ -438,6 +437,17 @@ namespace System.IO.Abstraction {
       if (includedAttributeNames.Contains(AfsWellknownAttributeNames.FileName))
         attribs[AfsWellknownAttributeNames.FileName] = Path.GetFileName(fileKey.Replace('/', Path.DirectorySeparatorChar));
 
+      bool requiresFileSystemAccess = (
+        includedAttributeNames.Contains(AfsWellknownAttributeNames.FileSizeBytes) ||
+        includedAttributeNames.Contains(AfsWellknownAttributeNames.TimeOfCreation) ||
+        includedAttributeNames.Contains(AfsWellknownAttributeNames.TimeOfLastWrite)
+      );
+      if (!requiresFileSystemAccess) {
+        // name based attributes only -> avoid an expensive file system roundtrip per file
+        return attribs;
+      }
+
+      var fi = new FileInfo(fileFullNameInFsStyle);
       if (!fi.Exists) {
         // vanished or inaccessible file -> only the name based attributes are available
         return attribs;

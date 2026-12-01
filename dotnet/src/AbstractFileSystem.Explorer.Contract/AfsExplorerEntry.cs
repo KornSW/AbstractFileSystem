@@ -16,6 +16,7 @@ namespace System.IO.Abstraction.Explorer {
     private string _MimeType = string.Empty;
     private string _IconKey = string.Empty;
     private bool _IsReadOnly = false;
+    private bool _DetailsPending = false;
 
     /// <summary>
     /// The full virtual path (always starting with '/'), for example '/Documents/Invoices/2024.pdf'.
@@ -122,6 +123,19 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _IsReadOnly = value;
+      }
+    }
+
+    /// <summary>
+    /// True, when the expensive details (size, timestamps, icon) were not loaded yet
+    /// (see 'IAfsExplorerService.LoadEntryDetails').
+    /// </summary>
+    public bool DetailsPending {
+      get {
+        return _DetailsPending;
+      }
+      set {
+        _DetailsPending = value;
       }
     }
 

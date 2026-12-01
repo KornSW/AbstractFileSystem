@@ -98,7 +98,16 @@ namespace System.IO.Abstraction.Explorer {
     /// </summary>
     public AfsExplorerEntry[] ListDirectory(string path) {
 
-      return this.ListDirectoryInternal(path, true);
+      return this.ListDirectoryInternal(path, true, false);
+    }
+
+    /// <summary>
+    /// Lists all directories and files of a directory without loading expensive details
+    /// (they can be loaded afterwards in bulk via 'LoadEntryDetails').
+    /// </summary>
+    public AfsExplorerEntry[] ListDirectoryQuick(string path) {
+
+      return this.ListDirectoryInternal(path, true, true);
     }
 
     /// <summary>
@@ -106,10 +115,126 @@ namespace System.IO.Abstraction.Explorer {
     /// </summary>
     public AfsExplorerEntry[] ListSubDirectories(string path) {
 
-      return this.ListDirectoryInternal(path, false);
+      return this.ListDirectoryInternal(path, false, false);
     }
 
-    private AfsExplorerEntry[] ListDirectoryInternal(string path, bool includeFiles) {
+    /// <summary>
+    /// Loads the details of the given files and directories in bulk (grouped per mount).
+    /// </summary>
+    public AfsExplorerEntry[] LoadEntryDetails(string[] filePaths, string[] directoryPaths) {
+
+      List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
+
+      if (filePaths != null && filePaths.Length > 0) {
+        result.AddRange(this.LoadFileDetails(filePaths));
+      }
+
+      if (directoryPaths != null && directoryPaths.Length > 0) {
+        result.AddRange(this.LoadDirectoryDetails(directoryPaths));
+      }
+
+      return result.ToArray();
+    }
+
+    private AfsExplorerEntry[] LoadFileDetails(string[] filePaths) {
+
+      Dictionary<AfsMount, List<AfsResolvedLocation>> locationsPerMount = new Dictionary<AfsMount, List<AfsResolvedLocation>>();
+
+      foreach (string filePath in filePaths) {
+
+        AfsResolvedLocation location = this.TryResolve(filePath);
+        if (location == null || location.Mount == null || location.RelativePath == "/") {
+          continue;
+        }
+
+        List<AfsResolvedLocation> locations;
+        if (!locationsPerMount.TryGetValue(location.Mount, out locations)) {
+          locations = new List<AfsResolvedLocation>();
+          locationsPerMount[location.Mount] = locations;
+        }
+        locations.Add(location);
+
+      }
+
+      List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
+
+      foreach (KeyValuePair<AfsMount, List<AfsResolvedLocation>> group in locationsPerMount) {
+
+        string[] virtualDirectories = group.Value.Select((AfsResolvedLocation l) => AfsPathUtil.GetParent(l.VirtualPath)).ToArray();
+        string[] fileKeys = group.Value.Select((AfsResolvedLocation l) => l.RelativePath).ToArray();
+
+        try {
+          result.AddRange(this.BuildFileEntries(group.Key, virtualDirectories, fileKeys));
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException) {
+          // unavailable mounts or inaccessible files -> the UI keeps the entries without details
+          continue;
+        }
+
+      }
+
+      return result.ToArray();
+    }
+
+    private AfsExplorerEntry[] LoadDirectoryDetails(string[] directoryPaths) {
+
+      List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
+
+      foreach (string directoryPath in directoryPaths) {
+
+        AfsResolvedLocation location = this.TryResolve(directoryPath);
+        if (location == null) {
+          continue;
+        }
+
+        AfsExplorerEntry entry = new AfsExplorerEntry();
+        entry.Path = location.VirtualPath;
+        entry.Name = AfsPathUtil.GetName(location.VirtualPath);
+        entry.IsDirectory = true;
+
+        try {
+
+          if (location.Mount == null) {
+            entry.IsVirtual = true;
+            entry.IsReadOnly = true;
+            entry.IconKey = this.GetIconKey(entry, null, "/");
+          }
+          else if (location.RelativePath == "/") {
+            entry.IsMountPoint = true;
+            entry.IsReadOnly = location.Mount.IsReadOnly;
+            entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(location.Mount), "/");
+          }
+          else {
+            entry.IsReadOnly = location.Mount.IsReadOnly;
+            entry.IconKey = this.GetIconKey(entry, location.Mount.Repository, location.RelativePath);
+          }
+
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException) {
+          // unavailable mounts or inaccessible directories -> the UI keeps its generic icon
+          continue;
+        }
+
+        result.Add(entry);
+
+      }
+
+      return result.ToArray();
+    }
+
+    private AfsResolvedLocation TryResolve(string path) {
+
+      try {
+        return this.Resolve(path);
+      }
+      catch (Exception ex) when (ex is FileNotFoundException || ex is ArgumentException) {
+        // vanished or invalid paths are simply omitted from bulk results
+        return null;
+      }
+
+    }
+
+    private AfsExplorerEntry[] ListDirectoryInternal(string path, bool includeFiles, bool quick) {
 
       string normalizedPath = AfsPathUtil.Normalize(path);
       AfsMountTree mountTree = this.MountTree;
@@ -128,7 +253,14 @@ namespace System.IO.Abstraction.Explorer {
         entry.IsMountPoint = (mountChild.Value != null);
         entry.IsVirtual = (mountChild.Value == null);
         entry.IsReadOnly = (mountChild.Value == null || mountChild.Value.IsReadOnly);
-        entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(mountChild.Value), "/");
+
+        if (quick) {
+          entry.DetailsPending = true;
+        }
+        else {
+          entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(mountChild.Value), "/");
+        }
+
         directories[entry.Name] = entry;
 
       }
@@ -152,7 +284,14 @@ namespace System.IO.Abstraction.Explorer {
           entry.Path = AfsPathUtil.Combine(normalizedPath, name);
           entry.IsDirectory = true;
           entry.IsReadOnly = mount.IsReadOnly;
-          entry.IconKey = this.GetIconKey(entry, repository, subDirectoryKey);
+
+          if (quick) {
+            entry.DetailsPending = true;
+          }
+          else {
+            entry.IconKey = this.GetIconKey(entry, repository, subDirectoryKey);
+          }
+
           directories[name] = entry;
 
         }
@@ -160,7 +299,14 @@ namespace System.IO.Abstraction.Explorer {
         if (includeFiles) {
 
           string[] fileKeys = this.GetFileKeys(mount, relativePath);
-          files.AddRange(this.BuildFileEntries(mount, normalizedPath, fileKeys));
+
+          if (quick) {
+            files.AddRange(this.BuildQuickFileEntries(mount, normalizedPath, fileKeys));
+          }
+          else {
+            string[] virtualDirectories = Enumerable.Repeat(normalizedPath, fileKeys.Length).ToArray();
+            files.AddRange(this.BuildFileEntries(mount, virtualDirectories, fileKeys));
+          }
 
         }
 
@@ -202,7 +348,7 @@ namespace System.IO.Abstraction.Explorer {
 
       AfsExplorerEntry[] entries;
       try {
-        entries = this.ListDirectoryInternal(directoryPath, true);
+        entries = this.ListDirectoryInternal(directoryPath, true, false);
       }
       catch (Exception) {
         // unavailable mounts or inaccessible directories are skipped during search
@@ -800,7 +946,64 @@ namespace System.IO.Abstraction.Explorer {
       return keys;
     }
 
-    private AfsExplorerEntry[] BuildFileEntries(AfsMount mount, string virtualDirectory, string[] fileKeys) {
+    /// <summary>
+    /// Builds file entries containing only name based information (no size, timestamps or native icons).
+    /// </summary>
+    private AfsExplorerEntry[] BuildQuickFileEntries(AfsMount mount, string virtualDirectory, string[] fileKeys) {
+
+      if (fileKeys.Length == 0) {
+        return new AfsExplorerEntry[0];
+      }
+
+      string[] names = new string[fileKeys.Length];
+
+      if (mount.KeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
+
+        // the key already contains the name -> no repository roundtrip required
+        for (int i = 0; i < fileKeys.Length; i++) {
+          names[i] = AfsPathUtil.GetNameUnchecked(fileKeys[i]);
+        }
+
+      }
+      else {
+
+        string[] attributeNames = new string[] { AfsWellknownAttributeNames.FileName };
+        Dictionary<string, string>[] attributeSets = mount.Repository.LoadFileAttributes(fileKeys, attributeNames);
+
+        for (int i = 0; i < fileKeys.Length; i++) {
+
+          string name = string.Empty;
+          if (attributeSets != null && i < attributeSets.Length && attributeSets[i] != null) {
+            name = this.GetAttribute(attributeSets[i], AfsWellknownAttributeNames.FileName);
+          }
+          if (string.IsNullOrEmpty(name)) {
+            name = AfsPathUtil.GetNameUnchecked(fileKeys[i]);
+          }
+          names[i] = name;
+
+        }
+
+      }
+
+      AfsExplorerEntry[] entries = new AfsExplorerEntry[fileKeys.Length];
+
+      for (int i = 0; i < fileKeys.Length; i++) {
+
+        AfsExplorerEntry entry = new AfsExplorerEntry();
+        entry.Name = names[i];
+        entry.Path = AfsPathUtil.Combine(virtualDirectory, names[i]);
+        entry.IsDirectory = false;
+        entry.IsReadOnly = mount.IsReadOnly;
+        entry.MimeType = AfsMimeTypes.GetMimeTypeByFileName(names[i]);
+        entry.DetailsPending = true;
+        entries[i] = entry;
+
+      }
+
+      return entries;
+    }
+
+    private AfsExplorerEntry[] BuildFileEntries(AfsMount mount, string[] virtualDirectories, string[] fileKeys) {
 
       if (fileKeys.Length == 0) {
         return new AfsExplorerEntry[0];
@@ -831,7 +1034,7 @@ namespace System.IO.Abstraction.Explorer {
 
         AfsExplorerEntry entry = new AfsExplorerEntry();
         entry.Name = name;
-        entry.Path = AfsPathUtil.Combine(virtualDirectory, name);
+        entry.Path = AfsPathUtil.Combine(virtualDirectories[i], name);
         entry.IsDirectory = false;
         entry.IsReadOnly = mount.IsReadOnly;
         entry.TimeOfLastWrite = this.GetAttribute(attributes, AfsWellknownAttributeNames.TimeOfLastWrite);

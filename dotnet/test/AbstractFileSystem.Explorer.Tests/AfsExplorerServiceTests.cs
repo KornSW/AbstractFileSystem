@@ -207,6 +207,45 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     [TestMethod]
+    public void ListDirectoryQuick_ReturnsEntriesWithoutDetails() {
+
+      AfsExplorerEntry[] entries = _Service.ListDirectoryQuick("/Data/A");
+
+      Assert.AreEqual(2, entries.Length);
+      Assert.AreEqual("Sub", entries[0].Name);
+      Assert.IsTrue(entries[0].IsDirectory);
+      Assert.IsTrue(entries[0].DetailsPending);
+      Assert.AreEqual("hello.txt", entries[1].Name);
+      Assert.AreEqual("/Data/A/hello.txt", entries[1].Path);
+      Assert.AreEqual(0L, entries[1].SizeBytes);
+      Assert.AreEqual(string.Empty, entries[1].TimeOfLastWrite);
+      Assert.IsTrue(entries[1].DetailsPending);
+
+    }
+
+    [TestMethod]
+    public void LoadEntryDetails_LoadsDetailsInBulkAndSkipsUnknownPaths() {
+
+      AfsExplorerEntry[] details = _Service.LoadEntryDetails(
+        new string[] { "/Data/A/hello.txt", "/Data/A/Sub/nested.txt", "/Data/A/missing.txt", "/Unknown/x.txt" },
+        new string[] { "/Data/A/Sub", "/Data", "/Unknown" }
+      );
+
+      AfsExplorerEntry hello = details.Single((AfsExplorerEntry e) => e.Path == "/Data/A/hello.txt");
+      Assert.AreEqual(11L, hello.SizeBytes);
+      Assert.IsFalse(string.IsNullOrEmpty(hello.TimeOfLastWrite));
+      Assert.IsFalse(hello.DetailsPending);
+
+      AfsExplorerEntry nested = details.Single((AfsExplorerEntry e) => e.Path == "/Data/A/Sub/nested.txt");
+      Assert.AreEqual(6L, nested.SizeBytes);
+
+      Assert.IsTrue(details.Single((AfsExplorerEntry e) => e.Path == "/Data/A/Sub").IsDirectory);
+      Assert.IsTrue(details.Single((AfsExplorerEntry e) => e.Path == "/Data").IsVirtual);
+      Assert.IsFalse(details.Any((AfsExplorerEntry e) => e.Path.StartsWith("/Unknown")));
+
+    }
+
+    [TestMethod]
     public void PathUtil_NormalizesAndRejectsTraversal() {
 
       Assert.AreEqual("/a/b", AfsPathUtil.Normalize("a\\b/"));

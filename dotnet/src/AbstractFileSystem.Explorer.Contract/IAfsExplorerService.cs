@@ -20,6 +20,19 @@ namespace System.IO.Abstraction.Explorer {
     AfsExplorerEntry[] ListDirectory(string path);
 
     /// <summary>
+    /// Returns all directories and files which are direct children of the given directory, but without
+    /// expensive details (size, timestamps, native icons). Such entries are flagged with 'DetailsPending'
+    /// and their details can be loaded in bulk via 'LoadEntryDetails' (for example only for the visible items).
+    /// </summary>
+    AfsExplorerEntry[] ListDirectoryQuick(string path);
+
+    /// <summary>
+    /// Loads the details (size, timestamps, mime type, icon) of the given files and directories in bulk.
+    /// Unknown paths are omitted within the result.
+    /// </summary>
+    AfsExplorerEntry[] LoadEntryDetails(string[] filePaths, string[] directoryPaths);
+
+    /// <summary>
     /// Returns only the sub directories of the given directory (used to lazy-load the tree).
     /// </summary>
     AfsExplorerEntry[] ListSubDirectories(string path);

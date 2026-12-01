@@ -58,6 +58,8 @@
   var api = {
     hostInfo: function () { return call('explorer', 'GetHostInfo', {}); },
     list: function (path) { return call('explorer', 'ListDirectory', { path: path }); },
+    listQuick: function (path) { return call('explorer', 'ListDirectoryQuick', { path: path }); },
+    details: function (filePaths, directoryPaths) { return call('explorer', 'LoadEntryDetails', { filePaths: filePaths, directoryPaths: directoryPaths }); },
     subDirs: function (path) { return call('explorer', 'ListSubDirectories', { path: path }); },
     search: function (path, pattern) { return call('explorer', 'Search', { path: path, namePattern: pattern, limit: 1000 }); },
     mkdir: function (parentPath, name) { return call('explorer', 'CreateDirectory', { parentPath: parentPath, name: name }); },
@@ -180,7 +182,8 @@
     typeAhead: '',
     typeAheadTimer: null,
     viewMode: 'details', // 'details' | 'thumbs'
-    thumbSize: 96
+    thumbSize: 96,
+    listGeneration: 0 // incremented on every (re)load -> stale detail responses are ignored
   };
 
   // ------------------------------------------------------------------ view mode (per folder)
@@ -380,12 +383,19 @@
 
   function reload(pathsToSelect) {
     var path = state.currentPath;
+    var generation = ++state.listGeneration;
     renderBreadcrumb();
     updateNavButtons();
-    return api.list(path).then(function (entries) {
-      if (path !== state.currentPath) { return; }
+    return api.listQuick(path).then(function (entries) {
+      if (path !== state.currentPath || generation !== state.listGeneration) { return; }
       state.entries = entries || [];
       applyView(pathsToSelect);
+      if (sortRequiresDetails()) {
+        return loadAllPendingDetails(generation).then(function () {
+          if (generation !== state.listGeneration) { return; }
+          applyView(selectedPaths().length ? selectedPaths() : pathsToSelect);
+        });
+      }
     }).catch(function (err) {
       state.entries = [];
       applyView(null);
@@ -483,6 +493,7 @@
       return reload(null);
     }
     state.searchMode = true;
+    state.listGeneration++;
     renderBreadcrumb();
     setStatus('Searching...');
     var path = state.currentPath;
@@ -555,49 +566,11 @@
     var body = $('listBody');
     body.innerHTML = '';
     var cutPaths = state.clipboard && state.clipboard.mode === 'cut' ? state.clipboard.paths : [];
+    var fragment = document.createDocumentFragment();
     state.view.forEach(function (entry, index) {
-      var tr = document.createElement('tr');
-      tr.dataset.index = index;
-      if (state.selection[index]) { tr.classList.add('selected'); }
-      if (index === state.focusIndex) { tr.classList.add('focused'); }
-      if (cutPaths.indexOf(entry.path) >= 0) { tr.classList.add('cut'); }
-      tr.draggable = true;
-
-      if (state.viewMode === 'thumbs') {
-        var thumbCell = el('td', 'thumb-cell');
-        thumbCell.title = entry.name;
-        thumbCell.appendChild(createThumb(entry));
-        thumbCell.appendChild(el('span', 'name', entry.name));
-        tr.appendChild(thumbCell);
-        if (entry.isDirectory) {
-          attachDropTarget(tr, function () { return entry.path; });
-        }
-        body.appendChild(tr);
-        return;
-      }
-
-      var nameCell = el('td', 'name-cell');
-      nameCell.appendChild(createIcon(entry));
-      nameCell.appendChild(el('span', 'name', entry.name));
-      if (state.searchMode) {
-        var location = el('span', 'badge', parentPath(entry.path));
-        nameCell.appendChild(location);
-      } else if (entry.isMountPoint) {
-        nameCell.appendChild(el('span', 'badge', 'mount'));
-      }
-      if (entry.isReadOnly && !entry.isVirtual) {
-        nameCell.appendChild(el('span', 'badge', 'read-only'));
-      }
-      tr.appendChild(nameCell);
-      tr.appendChild(el('td', 'dim', formatTime(entry.timeOfLastWrite)));
-      tr.appendChild(el('td', 'dim', typeOf(entry)));
-      tr.appendChild(el('td', 'dim size', entry.isDirectory ? '' : formatSize(entry.sizeBytes || 0)));
-
-      if (entry.isDirectory) {
-        attachDropTarget(tr, function () { return entry.path; });
-      }
-      body.appendChild(tr);
+      fragment.appendChild(createRow(entry, index, cutPaths));
     });
+    body.appendChild(fragment);
 
     $('emptyHint').classList.toggle('hidden', state.view.length > 0);
 
@@ -607,6 +580,189 @@
       th.classList.toggle('desc', sorted && state.sortDesc);
     });
 
+    updateStatusCounts();
+    scheduleDetailLoading();
+  }
+
+  function createRow(entry, index, cutPaths) {
+    var tr = document.createElement('tr');
+    tr.dataset.index = index;
+    if (state.selection[index]) { tr.classList.add('selected'); }
+    if (index === state.focusIndex) { tr.classList.add('focused'); }
+    if (cutPaths.indexOf(entry.path) >= 0) { tr.classList.add('cut'); }
+    if (entry.detailsPending) { tr.classList.add('pending'); }
+    tr.draggable = true;
+
+    if (state.viewMode === 'thumbs') {
+      var thumbCell = el('td', 'thumb-cell');
+      thumbCell.title = entry.name;
+      thumbCell.appendChild(createThumb(entry));
+      thumbCell.appendChild(el('span', 'name', entry.name));
+      tr.appendChild(thumbCell);
+      if (entry.isDirectory) {
+        attachDropTarget(tr, function () { return entry.path; });
+      }
+      return tr;
+    }
+
+    var nameCell = el('td', 'name-cell');
+    nameCell.appendChild(createIcon(entry));
+    nameCell.appendChild(el('span', 'name', entry.name));
+    if (state.searchMode) {
+      var location = el('span', 'badge', parentPath(entry.path));
+      nameCell.appendChild(location);
+    } else if (entry.isMountPoint) {
+      nameCell.appendChild(el('span', 'badge', 'mount'));
+    }
+    if (entry.isReadOnly && !entry.isVirtual) {
+      nameCell.appendChild(el('span', 'badge', 'read-only'));
+    }
+    tr.appendChild(nameCell);
+    tr.appendChild(el('td', 'dim', formatTime(entry.timeOfLastWrite)));
+    tr.appendChild(el('td', 'dim', typeOf(entry)));
+    tr.appendChild(el('td', 'dim size', entry.isDirectory || entry.detailsPending ? '' : formatSize(entry.sizeBytes || 0)));
+
+    if (entry.isDirectory) {
+      attachDropTarget(tr, function () { return entry.path; });
+    }
+    return tr;
+  }
+
+  // ------------------------------------------------------------------ deferred details (viewport driven, in bulk)
+
+  // The quick listing only contains names. Details (size, timestamps, native icons) are loaded in bulk,
+  // but only for the rows which are currently visible (plus some prefetch around the viewport).
+  var detailBatchSize = 150;
+  var detailPrefetchViewports = 1;
+  var detailTimer = null;
+  var detailRequestRunning = false;
+
+  function nativeIconsSupported() {
+    return !!(state.hostInfo && state.hostInfo.supportsNativeIcons);
+  }
+
+  function needsDetailRequest(entry) {
+    if (!entry.detailsPending) { return false; }
+    if (entry.isDirectory && !nativeIconsSupported()) {
+      // directories only receive icons as details -> nothing to load without native icons
+      entry.detailsPending = false;
+      return false;
+    }
+    return true;
+  }
+
+  function scheduleDetailLoading() {
+    clearTimeout(detailTimer);
+    detailTimer = setTimeout(loadVisibleDetails, 60);
+  }
+
+  function firstRowIndexBelow(rows, y) {
+    var low = 0, high = rows.length - 1, result = rows.length;
+    while (low <= high) {
+      var mid = (low + high) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom >= y) { result = mid; high = mid - 1; } else { low = mid + 1; }
+    }
+    return result;
+  }
+
+  function visibleDetailCandidates() {
+    var rows = $('listBody').children;
+    if (rows.length === 0 || rows.length !== state.view.length) { return []; }
+    var paneRect = $('listPane').getBoundingClientRect();
+    var margin = paneRect.height * detailPrefetchViewports;
+    var top = paneRect.top - margin, bottom = paneRect.bottom + margin;
+    var candidates = [];
+    var first = firstRowIndexBelow(rows, paneRect.top);
+
+    // first the really visible rows, afterwards the prefetch zone (below, then above)
+    for (var i = first; i < rows.length && candidates.length < detailBatchSize; i++) {
+      if (rows[i].getBoundingClientRect().top > bottom) { break; }
+      if (needsDetailRequest(state.view[i])) { candidates.push(state.view[i]); }
+    }
+    for (var j = first - 1; j >= 0 && candidates.length < detailBatchSize; j--) {
+      if (rows[j].getBoundingClientRect().bottom < top) { break; }
+      if (needsDetailRequest(state.view[j])) { candidates.push(state.view[j]); }
+    }
+    return candidates;
+  }
+
+  function requestDetails(entries, generation) {
+    var filePaths = [], directoryPaths = [];
+    entries.forEach(function (e) { (e.isDirectory ? directoryPaths : filePaths).push(e.path); });
+    return api.details(filePaths, directoryPaths).then(function (details) {
+      if (generation !== state.listGeneration) { return; }
+      mergeDetails(entries, details || []);
+    }).catch(function () {
+      // details are optional -> keep the entries as they are (and do not retry endlessly)
+      entries.forEach(function (e) { e.detailsPending = false; });
+    });
+  }
+
+  function loadVisibleDetails() {
+    if (detailRequestRunning) { return; }
+    var candidates = visibleDetailCandidates();
+    if (candidates.length === 0) { return; }
+    var generation = state.listGeneration;
+    detailRequestRunning = true;
+    requestDetails(candidates, generation).then(function () {
+      detailRequestRunning = false;
+      // the viewport might have more pending rows (or the user scrolled meanwhile)
+      scheduleDetailLoading();
+    });
+  }
+
+  // used when sorting depends on details (size/time): loads everything which is still pending
+  function loadAllPendingDetails(generation) {
+    var pending = state.entries.filter(needsDetailRequest);
+    if (pending.length === 0) { return Promise.resolve(); }
+    setStatus('Loading details...');
+    var index = 0;
+    function next() {
+      if (generation !== state.listGeneration || index >= pending.length) {
+        setStatus('');
+        return Promise.resolve();
+      }
+      var batch = pending.slice(index, index + detailBatchSize * 4);
+      index += batch.length;
+      return requestDetails(batch, generation).then(next);
+    }
+    return next();
+  }
+
+  function sortRequiresDetails() {
+    return state.sortKey === 'size' || state.sortKey === 'time';
+  }
+
+  function mergeDetails(requestedEntries, details) {
+    var byPath = {};
+    details.forEach(function (d) { byPath[d.path.toLowerCase()] = d; });
+    var changed = [];
+    requestedEntries.forEach(function (entry) {
+      var d = byPath[entry.path.toLowerCase()];
+      if (d) {
+        entry.sizeBytes = d.sizeBytes;
+        entry.timeOfLastWrite = d.timeOfLastWrite;
+        if (d.mimeType) { entry.mimeType = d.mimeType; }
+        entry.iconKey = d.iconKey;
+      }
+      entry.detailsPending = false;
+      changed.push(entry);
+    });
+    updateRowsOf(changed);
+  }
+
+  function updateRowsOf(entries) {
+    var body = $('listBody');
+    var rows = body.children;
+    if (rows.length !== state.view.length) { return; }
+    var cutPaths = state.clipboard && state.clipboard.mode === 'cut' ? state.clipboard.paths : [];
+    entries.forEach(function (entry) {
+      var index = state.view.indexOf(entry);
+      if (index < 0) { return; }
+      var oldRow = rows[index];
+      if (oldRow.querySelector('input.inline-rename')) { return; }
+      body.replaceChild(createRow(entry, index, cutPaths), oldRow);
+    });
     updateStatusCounts();
   }
 
@@ -1581,9 +1737,19 @@
       th.onclick = function () {
         if (state.sortKey === th.dataset.sort) { state.sortDesc = !state.sortDesc; } else { state.sortKey = th.dataset.sort; state.sortDesc = false; }
         var selected = selectedPaths();
+        if (sortRequiresDetails()) {
+          var generation = state.listGeneration;
+          loadAllPendingDetails(generation).then(function () {
+            if (generation === state.listGeneration) { applyView(selected); }
+          });
+          return;
+        }
         applyView(selected);
       };
     });
+
+    $('listPane').addEventListener('scroll', scheduleDetailLoading, { passive: true });
+    window.addEventListener('resize', scheduleDetailLoading);
 
     var pane = $('listPane');
     pane.addEventListener('mousedown', function (e) {
