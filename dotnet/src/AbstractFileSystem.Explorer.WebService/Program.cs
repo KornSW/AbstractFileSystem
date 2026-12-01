@@ -1,0 +1,126 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using System.Collections.Generic;
+
+namespace System.IO.Abstraction.Explorer.WebService {
+
+  /// <summary>
+  /// Stand-alone WebService host for the AFS-Explorer.
+  /// </summary>
+  public static class Program {
+
+    /// <summary>
+    /// Entry point.
+    /// </summary>
+    public static void Main(string[] args) {
+
+      WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+      IConfiguration config = builder.Configuration;
+
+      string mountStoreDirectory = config.GetValue<string>("AfsExplorer:MountStoreDirectory");
+      if (string.IsNullOrWhiteSpace(mountStoreDirectory)) {
+        mountStoreDirectory = Path.Combine(AppContext.BaseDirectory, "MountTrees");
+      }
+
+      string[] allowedLocalRoots = config.GetSection("AfsExplorer:AllowedLocalRoots").Get<string[]>();
+      if (allowedLocalRoots == null) {
+        allowedLocalRoots = new string[0];
+      }
+
+      AfsMountPointDefinition[] defaultMountPoints = config.GetSection("AfsExplorer:DefaultMountPoints").Get<AfsMountPointDefinition[]>();
+      if (defaultMountPoints == null) {
+        defaultMountPoints = new AfsMountPointDefinition[0];
+      }
+
+      builder.Services.AddControllers().AddNewtonsoftJson();
+
+      builder.Services.AddAfsExplorer((AfsExplorerOptions options) => {
+
+        options.HostKind = "WebService";
+        string displayName = config.GetValue<string>("AfsExplorer:DisplayName");
+        if (string.IsNullOrWhiteSpace(displayName)) {
+          displayName = "AFS-Explorer (WebService)";
+        }
+
+        options.HostDisplayName = displayName;
+        options.AllowMountConfiguration = config.GetValue<bool>("AfsExplorer:AllowMountConfiguration", true);
+        options.MountTreeStore = new AfsJsonFileMountTreeStore(mountStoreDirectory);
+        options.ProfileContextFactory = (IServiceProvider sp) => new AfsHttpProfileContext(sp.GetRequiredService<IHttpContextAccessor>());
+        options.DefaultMountPointsFactory = (string profileId) => CloneMountPoints(defaultMountPoints);
+
+        // a service must restrict the local file system access (if roots are configured)
+        options.ProviderFactories.Add(new AfsLocalRepositoryProviderFactory(allowedLocalRoots));
+        options.ProviderFactories.Add(new AfsUjmwRepositoryProviderFactory());
+
+      });
+
+      WebApplication app = builder.Build();
+
+      app.MapControllers();
+      app.MapAfsExplorer();
+      app.MapGet("/", (HttpContext context) => {
+        context.Response.Redirect("/afs-explorer/");
+        return Threading.Tasks.Task.CompletedTask;
+      });
+
+      app.Run();
+
+    }
+
+    private static AfsMountPointDefinition[] CloneMountPoints(AfsMountPointDefinition[] source) {
+
+      List<AfsMountPointDefinition> result = new List<AfsMountPointDefinition>();
+
+      foreach (AfsMountPointDefinition mountPoint in source) {
+
+        AfsMountPointDefinition clone = new AfsMountPointDefinition();
+        clone.MountPath = mountPoint.MountPath;
+        clone.ProviderType = mountPoint.ProviderType;
+        clone.IsReadOnly = mountPoint.IsReadOnly;
+        clone.Settings = new Dictionary<string, string>();
+
+        if (mountPoint.Settings != null) {
+          foreach (KeyValuePair<string, string> setting in mountPoint.Settings) {
+            clone.Settings[setting.Key] = setting.Value;
+          }
+        }
+
+        result.Add(clone);
+
+      }
+
+      return result.ToArray();
+    }
+
+  }
+
+  /// <summary>
+  /// Uses the authenticated user name as profile (otherwise 'default').
+  /// </summary>
+  public class AfsHttpProfileContext : IAfsProfileContext {
+
+    private IHttpContextAccessor _Accessor;
+
+    public AfsHttpProfileContext(IHttpContextAccessor accessor) {
+      _Accessor = accessor;
+    }
+
+    /// <summary>
+    /// Returns the name of the authenticated user or 'default'.
+    /// </summary>
+    public string GetCurrentProfileId() {
+
+      HttpContext context = _Accessor.HttpContext;
+
+      if (context != null && context.User != null && context.User.Identity != null && context.User.Identity.IsAuthenticated) {
+        return context.User.Identity.Name;
+      }
+
+      return "default";
+    }
+
+  }
+
+}

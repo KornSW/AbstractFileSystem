@@ -55,17 +55,17 @@
     </PackageReference>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Serilog.Extensions.Logging.File" Version="3.0.0" />
-    <PackageReference Include="SmartAmbience" Version="2.4.8" />
-    <PackageReference Include="SmartAmbience.MvcSupport" Version="2.4.8" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling" Version="5.1.0" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="5.1.0" />
-    <PackageReference Include="SmartStandards.Logging" Version="3.4.3" />
-    <PackageReference Include="SmartStandards.Logging.AspSupport" Version="3.4.3" />
+    <PackageReference Include="SmartAmbience" Version="3.2.2" />
+    <PackageReference Include="SmartAmbience.MvcSupport" Version="3.2.2" />
+    <PackageReference Include="SmartStandards.AuthTokenHandling" Version="6.0.7" />
+    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="6.0.7" />
+    <PackageReference Include="SmartStandards.Logging" Version="3.4.4" />
+    <PackageReference Include="SmartStandards.Logging.AspSupport" Version="3.4.4" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.4" />
     <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.4" />
     <!--<PackageReference Include="System.Runtime" Version="4.3.1" />-->
-    <PackageReference Include="UJMW.DynamicClient" Version="5.4.0" />
-    <PackageReference Include="UJMW.DynamicController" Version="5.4.0" />
+    <PackageReference Include="UJMW.DynamicClient" Version="5.8.1" />
+    <PackageReference Include="UJMW.DynamicController" Version="5.8.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>KornSW.AFS.Explorer.Windows</AssemblyName>
+    <RootNamespace>System.IO.Abstraction.Explorer.Windows</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>1701;1702;1591</NoWarn>
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0</AssemblyVersion>
+    <FileVersion>2.2.0</FileVersion>
+    <PackageId>KornSW.AFS.Explorer.Windows</PackageId>
+    <Description>AFS-Explorer: Windows specific shell convenience provider (native icons, verbs, open, reveal, clipboard, drag-out).</Description>
+    <Authors>KornSW</Authors>
+    <Copyright>KornSW</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
+  </ItemGroup>
+
+</Project>

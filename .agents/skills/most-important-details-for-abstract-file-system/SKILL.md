@@ -1,0 +1,49 @@
+---
+name: most-important-details-for-abstract-file-system
+description: Project-specific implementation details, constraints and pitfalls for this repository (shared projects, multi-targeting net48/net8/net10, UJMW-exposable contracts, generated versioning artifacts, documentation layout). Use before changing code, project files or docs in this repository.
+---
+
+# Most important details for AbstractFileSystem (AFS)
+
+## Documentation layout
+
+- `readme.md` (root): entry point.
+- `doc/changelog.md`: maintained by KornSW-VersioningUtil; add new items only under `## Upcoming Changes`.
+- `doc/versioninfo.json`: generated versioning artifact - do not edit manually.
+- `doc/afs-explorer.md`: documentation of the AFS-Explorer (requirements, architecture, artifacts).
+- Future concepts belong to `doc/epics/epic-<title>.md`.
+
+## Code structure
+
+- Core source lives in **shared projects** (`*.shproj` + `*.projitems`): `AbstractFileSystem` (Common),
+	`AbstractFileSystem.RepositoryContract`, `DbStore`, `MvcSupport`, `OneDriveConnector`, `WinFormsClient`.
+	**Every new `.cs` file there must be added to the matching `.projitems`**, otherwise no target project compiles it.
+	Thin target projects: `*.net48`, `*.net8.0`, `*.net10.0`.
+- Shared code must stay **C# 7.3** compatible (net48).
+- Compiler constants: `NET_FX` (net48, enables `[ServiceContract]`/`[OperationContract]` on contracts), `NET_CORE`, `NET_8_`, `NET_10_`.
+- Namespaces: `System.IO.Abstraction` (core/contract), `System.IO.Abstraction.Explorer` (explorer),
+	`System.IO.Abstraction.Explorer.Windows`, `...Explorer.WebService`, `...Explorer.Desktop`.
+- AFS-Explorer projects are normal SDK projects (net10.0 / net10.0-windows), solution folder `Explorer`:
+	`Explorer.Contract`, `Explorer` (core + ASP.NET integration + embedded UI under `Ui/`), `Explorer.Windows`,
+	`Explorer.WebService`, `Explorer.Desktop`, `test/AbstractFileSystem.Explorer.Tests` (MSTest).
+
+## Contract rules
+
+- Contracts must stay **UJMW/WCF-transportable**: synchronous methods, simple DTOs with public properties, no callbacks,
+	arrays instead of lists. Binary content is transported via the OTP push/pull API or plain HTTP endpoints.
+- `IAfsRepository`: the first attribute of `GetAvailableAttributes()` is the file key. Directories are modeled via the
+	value range of the attribute `Directory`.
+
+## Known state and pitfalls
+
+- Offline environment: nuget.org/npm may hang. Build with `-p:RestoreIgnoreFailedSources=true`. NU1900/NU1903 warnings are expected.
+- The UI is framework-free JS (no npm build). Embedded resource prefix: `AfsExplorerUi/`.
+- Desktop host: `WebViewAspNetCoreAdapter.cs` is a T4 snapshot (`.tt` downloads it from SmartStandards AspNetCoreTemplate);
+	the namespace was replaced manually - regenerating requires the namespace hint. ASP.NET in TestServer needs `AddNewtonsoftJson()`.
+- Windows shell provider avoids P/Invoke (Vanara unavailable offline): registry verbs instead of the full IContextMenu.
+- `AfsLocalRepositoryProviderFactory` with empty allowed roots is unrestricted - always configure `AllowedLocalRoots` for services.
+- Not yet verified end-to-end: browser UI interaction and WebView2 drag-out/clipboard on a real desktop.
+
+## Related skills
+
+- `include-additional-mandatory-skills` (this repository's `.agents/skills`).

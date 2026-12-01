@@ -73,7 +73,7 @@
   <Import Project="..\AbstractFileSystem.WinFormsClient\AbstractFileSystem.WinFormsClient.projitems" Label="Shared" />
 
   <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>

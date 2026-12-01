@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
@@ -13,6 +13,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)AfsEmbeddedFileRepository.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Connectors\AfsHttpRepositoryConnector.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)AfsLocalRepository.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)AfsMimeTypes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)AfsExtensions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsAggregationPipe.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsEncryptionPipe.cs" />

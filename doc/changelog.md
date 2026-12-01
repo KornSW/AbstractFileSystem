@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 * **new Feature**: now offering a Target for .NET 10
 
+* **new Feature**: AFS-Explorer (configurable mount tree of arbitrary AFS providers) with a WebService host and a WinForms/WebView2 desktop host (see `doc/afs-explorer.md`)
+
 - (.NET 6 was removed)
 
 

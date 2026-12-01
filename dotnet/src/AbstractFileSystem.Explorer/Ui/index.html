@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AFS-Explorer</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="app">
+
+    <header class="toolbar">
+      <div class="nav-buttons">
+        <button id="btnBack" title="Back (Alt+Left)">&#8592;</button>
+        <button id="btnForward" title="Forward (Alt+Right)">&#8594;</button>
+        <button id="btnUp" title="Up (Alt+Up / Backspace)">&#8593;</button>
+        <button id="btnRefresh" title="Refresh (F5)">&#8635;</button>
+      </div>
+      <div id="breadcrumb" class="breadcrumb" title="Click to edit the path (Ctrl+L)"></div>
+      <input id="addressInput" class="address-input hidden" spellcheck="false" />
+      <input id="searchInput" class="search-input" placeholder="Search (Ctrl+F)" spellcheck="false" />
+      <div class="actions">
+        <button id="btnNewFolder" title="New folder (Ctrl+Shift+N)">+ Folder</button>
+        <button id="btnUpload" title="Upload files (Ctrl+U)">&#8679; Upload</button>
+        <button id="btnMounts" title="Configure mounts">&#9881; Mounts</button>
+      </div>
+      <input id="uploadInput" type="file" multiple class="hidden" />
+    </header>
+
+    <main class="main">
+      <nav id="tree" class="tree" tabindex="0"></nav>
+      <div id="splitter" class="splitter"></div>
+      <section id="listPane" class="list-pane" tabindex="0">
+        <table class="list">
+          <thead>
+            <tr>
+              <th data-sort="name" class="col-name">Name</th>
+              <th data-sort="time" class="col-time">Modified</th>
+              <th data-sort="type" class="col-type">Type</th>
+              <th data-sort="size" class="col-size">Size</th>
+            </tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+        </table>
+        <div id="emptyHint" class="empty-hint hidden">This folder is empty</div>
+        <div id="dropOverlay" class="drop-overlay hidden">Drop files to upload</div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusLeft"></span>
+      <span id="statusMessage" class="status-message"></span>
+      <span id="statusRight"></span>
+    </footer>
+
+  </div>
+
+  <div id="contextMenu" class="context-menu hidden"></div>
+
+  <div id="dialogHost" class="dialog-host hidden">
+    <div class="dialog">
+      <div id="dialogTitle" class="dialog-title"></div>
+      <div id="dialogBody" class="dialog-body"></div>
+      <div id="dialogButtons" class="dialog-buttons"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

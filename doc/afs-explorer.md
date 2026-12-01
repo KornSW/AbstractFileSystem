@@ -1,0 +1,127 @@
+# AFS-Explorer
+
+## Abstract / Motivation
+
+The **AFS-Explorer** is a file explorer UI on top of the `IAfsRepository` abstraction. It lets a user compose a **virtual
+directory tree** out of any number of AFS sources ("mounts": local directories, remote UJMW-exposed repositories, or any
+custom `IAfsRepository` provider) and work with it like with a classic desktop explorer: tree + list, multi-select,
+context menus, keyboard shortcuts, drag-and-drop, upload/download, copy/move across repositories, rename, delete and search.
+
+The same UI is delivered by two hosts:
+
+| Host | Project | Transport |
+|------|---------|-----------|
+| WebService | `AbstractFileSystem.Explorer.WebService` | real HTTP (Kestrel), multi-user, profiles per authenticated user |
+| Desktop (WinForms + WebView2) | `AbstractFileSystem.Explorer.Desktop` (`AFS-Explorer.exe`) | **in-memory ASP.NET Core bridge** (TestServer, `app://local`), no TCP port |
+
+Host-specific comfort features (native icons, shell verbs, "open with", reveal in Windows Explorer, file clipboard,
+native drag-out) are provided by an optional **shell convenience provider** and are announced to the UI as capabilities.
+The UI only enriches its behavior when a capability is present - it never depends on it.
+
+## Positive differentiation
+
+- **One UI, two hosts**: no duplication between web and desktop. The desktop host runs the very same ASP.NET Core pipeline
+	in-memory (SmartStandards AspNetCoreTemplate `WebViewAspNetCoreAdapter`).
+- **Any repository can be mounted**: everything that implements `IAfsRepository` (also remote via UJMW) becomes a folder.
+	Copy/move between different repositories works through the generic OTP content API.
+- **User-specific mount trees**: `IAfsMountTreeStore` + `IAfsProfileContext` make the composition per user/profile.
+- **Transportable contracts**: `IAfsExplorerService` and `IAfsMountConfigurationService` are synchronous, DTO-based and
+	UJMW-exposable, so other clients (e.g. TypeScript via `CreateServiceProxy`) can consume them.
+- **No build toolchain for the UI**: framework-free HTML/CSS/JS, embedded as resources into the Explorer assembly.
+- **No P/Invoke**: the Windows provider uses only Windows Forms / System.Drawing / ProcessStartInfo.
+
+## Getting started
+
+### WebService
+
+1. Configure `appsettings.json` (section `AfsExplorer`):
+	 - `DefaultMountPoints`: initial mounts for profiles without saved configuration.
+	 - `AllowedLocalRoots`: if not empty, only directories below these roots can be mounted with the `local` provider
+		 (**recommended for any service reachable by others**).
+	 - `MountStoreDirectory`: where `mounts.<profile>.json` files are stored (default: `<app>/MountTrees`).
+	 - `AllowMountConfiguration`: enables the mount dialog.
+2. Start the project `AbstractFileSystem.Explorer.WebService` (profile `AFS-Explorer.WebService`).
+3. Browse to `http://localhost:5280/afs-explorer/`.
+
+### Desktop
+
+1. Start `AbstractFileSystem.Explorer.Desktop` (requires the WebView2 runtime).
+2. Initial mounts: `/Home` (user profile) and `/Drives/<letter>` for every ready drive.
+3. The configuration is stored in `%APPDATA%\AFS-Explorer\mounts.<user>.json`.
+
+### Integrating into an own ASP.NET Core host
+
+```csharp
+builder.Services.AddControllers().AddNewtonsoftJson();
+builder.Services.AddAfsExplorer((AfsExplorerOptions options) => {
+	options.HostKind = "WebService";
+	options.MountTreeStore = new AfsJsonFileMountTreeStore(storeDirectory);
+});
+
+WebApplication app = builder.Build();
+app.MapControllers();
+app.MapAfsExplorer();
+```
+
+## Advanced usage
+
+### Custom repository providers
+
+Implement `IAfsRepositoryProviderFactory` (descriptor with `ProviderType`, `DisplayName`, `SettingNames` and
+`CreateRepository(AfsMountPointDefinition)`) and add it to `AfsExplorerOptions.ProviderFactories`. If the list stays
+empty, `local` (unrestricted!) and `ujmw` are registered by default. The mount dialog lists all registered provider types
+and their setting names.
+
+Use case: mounting a database-backed `DbStore` repository or the OneDrive connector next to local folders.
+
+### Profiles
+
+`AfsExplorerOptions.ProfileContextFactory` resolves the profile per request (registered scoped). The WebService uses the
+authenticated user name (`AfsHttpProfileContext`), the desktop host the Windows user name (`AfsFixedProfileContext`).
+
+### Shell convenience
+
+`IAfsShellConvenienceProvider` (default `AfsGenericShellConvenienceProvider` = no native features). The Windows
+implementation `AfsWindowsShellConvenienceProvider` needs a control of the UI thread for clipboard/drag-out. If
+`RequiresLocalPaths` is true and a file comes from a non-local repository, it is exported to a temp file before a shell
+operation (open, verbs, clipboard, drag-out).
+
+## Requirements
+
+| # | Requirement | Realization |
+|---|-------------|-------------|
+| R1 | Same explorer UI in WebService and WinForms/WebView2 host | Embedded UI in `AbstractFileSystem.Explorer`, served by `MapAfsExplorer` |
+| R2 | Desktop host uses an in-memory ASP.NET bridge | T4 snapshot `WebViewAspNetCoreAdapter` (TestServer, `app://local`) |
+| R3 | Directory tree composed of arbitrary AFS providers | `AfsMountTree`, `AfsRepositoryProviderRegistry`, `IAfsRepositoryProviderFactory` |
+| R4 | User-specific mount tree | `IAfsMountTreeStore`, `IAfsProfileContext`, `AfsExplorerSessionManager` |
+| R5 | Application host abstraction | `IAfsExplorerApplicationHost` (`HostKind`, display name, mount configuration permission) |
+| R6 | Optional provider/host capabilities | `IAfsShellConvenienceProvider` + capability flags in `AfsExplorerHostInfo` |
+| R7 | Power-user UI (context menus, drag-and-drop, move, multi-select, shortcuts) | `Ui/app.js` |
+| R8 | Copy/move across repositories | `AfsContentTransfer` via OTP push/pull (1 MiB chunks) |
+| R9 | Contracts transportable via UJMW | synchronous methods, DTOs, routes `<prefix>/api/explorer` and `<prefix>/api/mounts` |
+| R10 | No Windows interop via P/Invoke | Windows provider based on WinForms/System.Drawing/ProcessStartInfo |
+
+## Most important artifacts (bottom-up)
+
+| Artifact | Project | Purpose |
+|----------|---------|---------|
+| `AfsMountPointDefinition` | Explorer.Contract | `MountPath`, `ProviderType`, `IsReadOnly`, `Settings` |
+| `IAfsRepositoryProviderFactory` | Explorer.Contract | creates repositories for a provider type |
+| `IAfsMountTreeStore` / `IAfsProfileContext` | Explorer.Contract | persistence and profile resolution |
+| `IAfsExplorerService` | Explorer.Contract | UJMW service consumed by the UI |
+| `IAfsMountConfigurationService` | Explorer.Contract | provider types and mount configuration |
+| `IAfsShellConvenienceProvider` | Explorer.Contract | optional native comfort features |
+| `AfsPathUtil` | Explorer | normalized virtual paths (`/a/b`, no `..`) |
+| `AfsMountTree` | Explorer | resolution longest-path-first, virtual intermediate folders |
+| `AfsContentTransfer` | Explorer | chunked read/write/copy through the OTP API |
+| `AfsExplorerService` | Explorer | listing, search, create/rename/move/copy/delete, upload, shell delegation |
+| `AfsExplorerAspNetExtensions` | Explorer | `AddAfsExplorer`, `MapAfsExplorer`, content endpoints (`content/download`, `content/upload`, `content/icon`) |
+| `AfsWindowsShellConvenienceProvider` | Explorer.Windows | icons, verbs, open with, terminal, reveal, clipboard, drag-out |
+
+### Semantics of repositories within the explorer
+
+- A repository is treated as **hierarchical** if it offers the attribute `Directory`. Directories are enumerated via
+	`GetValueRange("Directory", "<dir>/*")` and created/removed via `TryAddToValueRange` / `TryRemoveFromValueRange`.
+- Non-hierarchical repositories show all files flat in the root of the mount.
+- The first attribute of `GetAvailableAttributes()` is the file key. If it is `FileFullName`, moves within the same mount
+	use `UpdateKey`, otherwise `UpdateAttributes` (`Directory` / `FileName`).

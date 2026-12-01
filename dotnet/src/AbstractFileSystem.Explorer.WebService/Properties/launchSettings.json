@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "AFS-Explorer.WebService": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "afs-explorer/",
+      "applicationUrl": "http://localhost:5280",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

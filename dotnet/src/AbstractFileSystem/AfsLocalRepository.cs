@@ -9,9 +9,46 @@ using Utils;
 namespace System.IO.Abstraction {
 
   [DebuggerDisplay("{InfoString} (AfsLocalRepository)")]
-  public class AfsLocalRepository : IAfsRepository {
+  public class AfsLocalRepository : IAfsRepository, IAfsLocalPathResolver {
 
     private string _RootDir;
+
+    /// <summary>
+    /// Represents a currently open Content-Access-Operation (addressed via OTP).
+    /// </summary>
+    private class ContentOperation {
+
+      private FileStream _Stream;
+      private bool _IsPush;
+      private string _FileFullName;
+
+      public ContentOperation(FileStream stream, bool isPush, string fileFullName) {
+        _Stream = stream;
+        _IsPush = isPush;
+        _FileFullName = fileFullName;
+      }
+
+      public FileStream Stream {
+        get {
+          return _Stream;
+        }
+      }
+
+      public bool IsPush {
+        get {
+          return _IsPush;
+        }
+      }
+
+      public string FileFullName {
+        get {
+          return _FileFullName;
+        }
+      }
+
+    }
+
+    private Dictionary<string, ContentOperation> _OpenContentOperations = new Dictionary<string, ContentOperation>();
 
     public AfsLocalRepository(string rootDir) {
       _RootDir = rootDir;
@@ -26,7 +63,15 @@ namespace System.IO.Abstraction {
       if (fileKey.StartsWith("/")) {
         fileKey = fileKey.Substring(1);
       }
-      string fileFullName = Path.Combine(_RootDir, fileKey.Replace('/', Path.DirectorySeparatorChar));
+      string fileFullName = Path.GetFullPath(Path.Combine(_RootDir, fileKey.Replace('/', Path.DirectorySeparatorChar)));
+
+      // protection against path traversal ('../..') out of the root directory
+      string rootWithoutSeparator = _RootDir.TrimEnd(Path.DirectorySeparatorChar);
+      bool isRoot = string.Equals(fileFullName.TrimEnd(Path.DirectorySeparatorChar), rootWithoutSeparator, StringComparison.OrdinalIgnoreCase);
+      if (!isRoot && !fileFullName.StartsWith(_RootDir, StringComparison.OrdinalIgnoreCase)) {
+        throw new UnauthorizedAccessException("The given key is pointing outside of the repository root!");
+      }
+
       return fileFullName;
     }
 
@@ -139,7 +184,7 @@ namespace System.IO.Abstraction {
       }
       catch {
       }
-      if (files != null) { 
+      if (subDirInfos != null) { 
         foreach (var subDirInfo in subDirInfos) {
           foreach (var file in this.GetFileInfosRecursive(subDirInfo, fileNameMatch)) {
             yield return file;
@@ -217,29 +262,98 @@ namespace System.IO.Abstraction {
 
     private bool EvaluateAttribFilter(IDictionary<string,string> attribs, IDictionary<string, string> filter) {
       foreach(var attr in filter) {
-        if (attribs[attr.Key] != attr.Value) {
+
+        string actualValue = this.GetValueOrEmpty(attribs, attr.Key);
+
+        if (attr.Value != null && attr.Value.Contains("*")) {
+          if (!Minimatcher.Check(actualValue, attr.Value)) {
+            return false;
+          }
+        }
+        else if (actualValue != attr.Value) {
           return false;
         }
+
       }
       return true;
     }
 
     public string[] SearchFilesByAttribute(Dictionary<string, string> attributesToFilter, string sortingAttributeName, int limit, int skip) {
 
-      //TODO: aus den attributesToFilter die filename fitlerrausnehmen!!!!
+      if (attributesToFilter == null) {
+        attributesToFilter = new Dictionary<string, string>();
+      }
 
-      IEnumerable<string> fileFullNames = this.EnumerateFileFullNames(_RootDir, string.Empty, "*");
-      var includedAttribs = attributesToFilter.Keys.ToList();
+      bool descending = false;
+      if (string.IsNullOrWhiteSpace(sortingAttributeName)) {
+        sortingAttributeName = AfsWellknownAttributeNames.FileFullName;
+      }
+      else if (sortingAttributeName.StartsWith("^")) {
+        descending = true;
+        sortingAttributeName = sortingAttributeName.Substring(1);
+      }
+
+      Dictionary<string, string> remainingFilter = new Dictionary<string, string>(attributesToFilter);
+      IEnumerable<string> fileFullNames;
+
+      string directoryFilter;
+      if (remainingFilter.TryGetValue(AfsWellknownAttributeNames.Directory, out directoryFilter) && !directoryFilter.Contains("*")) {
+
+        // fast path: only the direct children of one directory are requested
+        remainingFilter.Remove(AfsWellknownAttributeNames.Directory);
+        string localDir = this.fileKeyToFileFullName(directoryFilter);
+        if (Directory.Exists(localDir)) {
+          fileFullNames = Directory.GetFiles(localDir);
+        }
+        else {
+          fileFullNames = new string[0];
+        }
+
+      }
+      else if (remainingFilter.TryGetValue(AfsWellknownAttributeNames.Directory, out directoryFilter)) {
+
+        remainingFilter.Remove(AfsWellknownAttributeNames.Directory);
+        string directoryPattern = directoryFilter.TrimEnd('/') + "/*";
+        fileFullNames = this.EnumerateFileFullNames(_RootDir, string.Empty, "*").Where(
+          (string fullName) => Minimatcher.Check(this.fileFullNameToFileKey(fullName), directoryPattern)
+        );
+
+      }
+      else {
+        fileFullNames = this.EnumerateFileFullNames(_RootDir, string.Empty, "*");
+      }
+
+      List<string> includedAttribs = remainingFilter.Keys.ToList();
       includedAttribs.Add(sortingAttributeName);
-      var fileAttribs = this.BuildAttributes(fileFullNames, includedAttribs.ToArray());
-      return (
-        fileAttribs.Where((a)=>this.EvaluateAttribFilter(a, attributesToFilter)).
-        OrderBy((a) => a[sortingAttributeName]).
-        Skip(skip).
-        Take(limit).
-        Select((a) => a[AfsWellknownAttributeNames.FileFullName]).
-        ToArray()
+      includedAttribs.Add(AfsWellknownAttributeNames.FileFullName);
+
+      IEnumerable<IDictionary<string, string>> fileAttribs = this.BuildAttributes(
+        fileFullNames, includedAttribs.Distinct().ToArray()
+      ).Where(
+        (IDictionary<string, string> a) => this.EvaluateAttribFilter(a, remainingFilter)
       );
+
+      if (descending) {
+        fileAttribs = fileAttribs.OrderByDescending((a) => this.GetValueOrEmpty(a, sortingAttributeName));
+      }
+      else {
+        fileAttribs = fileAttribs.OrderBy((a) => this.GetValueOrEmpty(a, sortingAttributeName));
+      }
+
+      return fileAttribs.Skip(skip).Take(limit).Select(
+        (IDictionary<string, string> a) => a[AfsWellknownAttributeNames.FileFullName]
+      ).ToArray();
+
+    }
+
+    private string GetValueOrEmpty(IDictionary<string, string> attributes, string attributeName) {
+
+      string value;
+      if (attributes.TryGetValue(attributeName, out value) && value != null) {
+        return value;
+      }
+
+      return string.Empty;
     }
 
     public string[] SearchFilesByContent(string textWithinContent, Dictionary<string, string> attributesToFilter, string sortingAttributeName, int limit, int skip) {
@@ -286,11 +400,140 @@ namespace System.IO.Abstraction {
       return File.Exists(fileFullNameInFsStyle);
     }
 
-    public bool UpdateKey(string oldFileKey, string newFileKey) {
-      return false; //not supported, fileName and/or directory can be updated seperately...
+    /// <summary>
+    /// Resolves a fileKey or directory to its local path (see 'IAfsLocalPathResolver').
+    /// </summary>
+    public bool TryResolveLocalPath(string fileKeyOrDirectory, out string localPath) {
+
+      localPath = this.fileKeyToFileFullName(fileKeyOrDirectory);
+
+      return (File.Exists(localPath) || Directory.Exists(localPath));
     }
 
+    /// <summary>
+    /// Moves/renames a file (both keys are representing the full name).
+    /// </summary>
+    public bool UpdateKey(string oldFileKey, string newFileKey) {
+
+      string oldFullName = this.fileKeyToFileFullName(oldFileKey);
+      string newFullName = this.fileKeyToFileFullName(newFileKey);
+
+      if (!File.Exists(oldFullName) || File.Exists(newFullName)) {
+        return false;
+      }
+
+      Directory.CreateDirectory(Path.GetDirectoryName(newFullName));
+      File.Move(oldFullName, newFullName);
+
+      return true;
+    }
+
+    /// <summary>
+    /// Supports renaming (FileName) and moving (Directory). Returns all attributes which are
+    /// different to the given ones (including the new key).
+    /// </summary>
     public Dictionary<string, string> UpdateAttributes(Dictionary<string, string> attributes) {
+
+      string fileKey;
+      if (attributes == null || !attributes.TryGetValue(AfsWellknownAttributeNames.FileFullName, out fileKey)) {
+        return null;
+      }
+
+      string fullName = this.fileKeyToFileFullName(fileKey);
+      if (!File.Exists(fullName)) {
+        return null;
+      }
+
+      string currentDirectory = this.GetDirectoryOfKey(fileKey);
+      string currentFileName = Path.GetFileName(fullName);
+
+      string newDirectory;
+      if (!attributes.TryGetValue(AfsWellknownAttributeNames.Directory, out newDirectory) || string.IsNullOrWhiteSpace(newDirectory)) {
+        newDirectory = currentDirectory;
+      }
+
+      string newFileName;
+      if (!attributes.TryGetValue(AfsWellknownAttributeNames.FileName, out newFileName) || string.IsNullOrWhiteSpace(newFileName)) {
+        newFileName = currentFileName;
+      }
+
+      string newFileKey = this.CombineKey(newDirectory, newFileName);
+
+      if (!string.Equals(newFileKey, fileKey, StringComparison.Ordinal)) {
+
+        bool caseOnlyRename = string.Equals(newFileKey, fileKey, StringComparison.OrdinalIgnoreCase);
+        if (!caseOnlyRename && this.CheckFileExists(newFileKey)) {
+          return null;
+        }
+
+        string newFullName = this.fileKeyToFileFullName(newFileKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(newFullName));
+        File.Move(fullName, newFullName);
+
+      }
+
+      // build the diff between the requested and the effective values
+      Dictionary<string, string> effectiveAttributes = this.LoadFileAttributes(newFileKey, attributes.Keys.ToArray());
+      Dictionary<string, string> differences = new Dictionary<string, string>();
+
+      foreach (KeyValuePair<string, string> effectiveAttribute in effectiveAttributes) {
+
+        string requestedValue;
+        attributes.TryGetValue(effectiveAttribute.Key, out requestedValue);
+        if (!string.Equals(requestedValue, effectiveAttribute.Value, StringComparison.Ordinal)) {
+          differences[effectiveAttribute.Key] = effectiveAttribute.Value;
+        }
+
+      }
+
+      return differences;
+    }
+
+    private string GetDirectoryOfKey(string fileKey) {
+
+      int lastSlashIndex = fileKey.TrimEnd('/').LastIndexOf('/');
+      if (lastSlashIndex <= 0) {
+        return "/";
+      }
+
+      return fileKey.Substring(0, lastSlashIndex);
+    }
+
+    private string CombineKey(string directory, string fileName) {
+
+      if (!directory.StartsWith("/")) {
+        directory = "/" + directory;
+      }
+
+      return directory.TrimEnd('/') + "/" + fileName;
+    }
+
+    #region " Content-Access-Operations "
+
+    private string RegisterContentOperation(ContentOperation operation) {
+
+      string otp = Guid.NewGuid().ToString("N");
+      lock (_OpenContentOperations) {
+        _OpenContentOperations[otp] = operation;
+      }
+
+      return otp;
+    }
+
+    private ContentOperation TakeContentOperation(string otp) {
+
+      if (string.IsNullOrWhiteSpace(otp)) {
+        return null;
+      }
+
+      lock (_OpenContentOperations) {
+        ContentOperation operation;
+        if (_OpenContentOperations.TryGetValue(otp, out operation)) {
+          _OpenContentOperations.Remove(otp);
+          return operation;
+        }
+      }
+
       return null;
     }
 
@@ -299,38 +542,197 @@ namespace System.IO.Abstraction {
       out string contentPushOtp, out string intendedFileKeyOnSuccess
     ) {
 
-      throw new NotImplementedException();
+      contentPushOtp = null;
+      intendedFileKeyOnSuccess = null;
+
+      if (attributeValues == null) {
+        return false;
+      }
+
+      string fileKey;
+      if (!attributeValues.TryGetValue(AfsWellknownAttributeNames.FileFullName, out fileKey) || string.IsNullOrWhiteSpace(fileKey)) {
+
+        string directory;
+        string fileName;
+        attributeValues.TryGetValue(AfsWellknownAttributeNames.Directory, out directory);
+        attributeValues.TryGetValue(AfsWellknownAttributeNames.FileName, out fileName);
+
+        if (string.IsNullOrWhiteSpace(fileName)) {
+          return false;
+        }
+        if (string.IsNullOrWhiteSpace(directory)) {
+          directory = "/";
+        }
+
+        fileKey = this.CombineKey(directory, fileName);
+      }
+
+      string fullName = this.fileKeyToFileFullName(fileKey);
+      if (File.Exists(fullName)) {
+        return false;
+      }
+
+      Directory.CreateDirectory(Path.GetDirectoryName(fullName));
+      FileStream stream = new FileStream(fullName, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+      contentPushOtp = this.RegisterContentOperation(new ContentOperation(stream, true, fullName));
+      intendedFileKeyOnSuccess = this.fileFullNameToFileKey(fullName);
+
+      return true;
     }
 
     public bool TryBeginOverwriteFile(string fileKey, string contentType, out string contentPushOtp) {
-      throw new NotImplementedException();
+
+      contentPushOtp = null;
+
+      string fullName = this.fileKeyToFileFullName(fileKey);
+      if (!File.Exists(fullName)) {
+        return false;
+      }
+
+      FileStream stream;
+      try {
+        stream = new FileStream(fullName, FileMode.Truncate, FileAccess.Write, FileShare.None);
+      }
+      catch (IOException) {
+        return false; // locked by another party
+      }
+
+      contentPushOtp = this.RegisterContentOperation(new ContentOperation(stream, true, fullName));
+
+      return true;
     }
 
     public bool TryBeginAppendFileContent(string fileKey, out string contentPushOtp) {
-      throw new NotImplementedException();
+
+      contentPushOtp = null;
+
+      string fullName = this.fileKeyToFileFullName(fileKey);
+      if (!File.Exists(fullName)) {
+        return false;
+      }
+
+      FileStream stream;
+      try {
+        stream = new FileStream(fullName, FileMode.Append, FileAccess.Write, FileShare.None);
+      }
+      catch (IOException) {
+        return false; // locked by another party
+      }
+
+      contentPushOtp = this.RegisterContentOperation(new ContentOperation(stream, true, fullName));
+
+      return true;
     }
 
     public bool TryBeginPullFileContent(
       string fileKey, out string contentType, out long contentSizeBytes, out string contentPullOtp
     ) {
 
-      throw new NotImplementedException();
+      contentType = null;
+      contentSizeBytes = 0;
+      contentPullOtp = null;
+
+      string fullName = this.fileKeyToFileFullName(fileKey);
+      if (!File.Exists(fullName)) {
+        return false;
+      }
+
+      FileStream stream;
+      try {
+        stream = new FileStream(fullName, FileMode.Open, FileAccess.Read, FileShare.Read);
+      }
+      catch (IOException) {
+        return false; // locked by another party
+      }
+
+      contentType = AfsMimeTypes.GetMimeTypeByFileName(fullName);
+      contentSizeBytes = stream.Length;
+      contentPullOtp = this.RegisterContentOperation(new ContentOperation(stream, false, fullName));
+
+      return true;
     }
 
     public void ContentOperationComplete(string contentPushOrPullOtp) {
 
+      ContentOperation operation = this.TakeContentOperation(contentPushOrPullOtp);
+      if (operation != null) {
+        operation.Stream.Dispose();
+      }
+
     }
 
     public bool TryPushFileContent(ref string contentPushOtp, byte[] content, bool willContinuePush) {
-      throw new NotImplementedException();
+
+      ContentOperation operation = this.TakeContentOperation(contentPushOtp);
+      if (operation == null || !operation.IsPush) {
+        return false;
+      }
+
+      if (content != null && content.Length > 0) {
+        operation.Stream.Write(content, 0, content.Length);
+      }
+
+      if (willContinuePush) {
+        contentPushOtp = this.RegisterContentOperation(operation);
+      }
+      else {
+        operation.Stream.Dispose();
+        contentPushOtp = null;
+      }
+
+      return true;
     }
 
     public bool TryPullFileContent(
       ref string contentPullOtp, out byte[] content, bool willContinuePull, long byteOffset, long byteCount
     ) {
 
-      throw new NotImplementedException();
+      content = null;
+
+      ContentOperation operation = this.TakeContentOperation(contentPullOtp);
+      if (operation == null || operation.IsPush) {
+        return false;
+      }
+
+      FileStream stream = operation.Stream;
+      if (byteOffset >= 0) {
+        stream.Position = Math.Min(byteOffset, stream.Length);
+      }
+
+      long remaining = stream.Length - stream.Position;
+      if (byteCount < 0 || byteCount > remaining) {
+        byteCount = remaining;
+      }
+
+      content = new byte[byteCount];
+      int totalRead = 0;
+      while (totalRead < byteCount) {
+
+        int read = stream.Read(content, totalRead, (int)Math.Min(int.MaxValue, byteCount - totalRead));
+        if (read <= 0) {
+          break;
+        }
+        totalRead += read;
+
+      }
+
+      if (totalRead < content.Length) {
+        Array.Resize(ref content, totalRead);
+      }
+
+      if (willContinuePull) {
+        contentPullOtp = this.RegisterContentOperation(operation);
+      }
+      else {
+        stream.Dispose();
+        contentPullOtp = null;
+      }
+
+      return true;
     }
+
+    #endregion
 
     public bool TryDeleteFile(string fileKey) {
       string fileFullNameInFsStyle = this.fileKeyToFileFullName(fileKey);
@@ -350,22 +752,117 @@ namespace System.IO.Abstraction {
 
     #region " ManagedValueRange "
 
+    /// <summary>
+    /// For the 'Directory' attribute, this returns directory keys (like '/sub/dir').
+    /// A filter like '/sub/*' returns only the direct children (non recursive).
+    /// </summary>
     public string[] GetValueRange(string attributeName, string filter, out bool isReadOnly) {
-      isReadOnly = true;//TODO: verzeichniss-analge ermöglichen!
-      if(attributeName == AfsWellknownAttributeNames.Directory) {
-        var di = new DirectoryInfo(_RootDir);
-        var list = di.GetDirectories("*", SearchOption.AllDirectories).Select((sd)=>sd.FullName);
-        return Minimatcher.FilterMulti(list, filter).ToArray();
+
+      isReadOnly = false;
+
+      if (attributeName != AfsWellknownAttributeNames.Directory) {
+        isReadOnly = true;
+        return null;
       }
-      return null;
+
+      if (!string.IsNullOrWhiteSpace(filter) && filter.EndsWith("/*") && !filter.Substring(0, filter.Length - 2).Contains("*")) {
+
+        // fast path: direct children only
+        string parentKey = filter.Substring(0, filter.Length - 2);
+        if (string.IsNullOrEmpty(parentKey)) {
+          parentKey = "/";
+        }
+
+        string parentFullName = this.fileKeyToFileFullName(parentKey);
+        if (!Directory.Exists(parentFullName)) {
+          return new string[0];
+        }
+
+        List<string> children = new List<string>();
+        try {
+          foreach (string subDir in Directory.GetDirectories(parentFullName)) {
+            children.Add(this.fileFullNameToFileKey(subDir));
+          }
+        }
+        catch (UnauthorizedAccessException) {
+          // no access -> no children visible
+        }
+
+        return children.ToArray();
+      }
+
+      List<string> allDirectoryKeys = new List<string>();
+      this.CollectDirectoryKeysRecursive(_RootDir, allDirectoryKeys);
+
+      if (string.IsNullOrWhiteSpace(filter) || filter == "*" || filter == "**") {
+        return allDirectoryKeys.ToArray();
+      }
+
+      return Minimatcher.FilterMulti(allDirectoryKeys, filter).ToArray();
     }
 
+    private void CollectDirectoryKeysRecursive(string directoryFullName, List<string> target) {
+
+      string[] subDirs;
+      try {
+        subDirs = Directory.GetDirectories(directoryFullName);
+      }
+      catch (UnauthorizedAccessException) {
+        return;
+      }
+
+      foreach (string subDir in subDirs) {
+        target.Add(this.fileFullNameToFileKey(subDir));
+        this.CollectDirectoryKeysRecursive(subDir, target);
+      }
+
+    }
+
+    /// <summary>
+    /// For the 'Directory' attribute, this creates a new directory.
+    /// </summary>
     public bool TryAddToValueRange(string attributeName, string valueToAdd) {
-      return false;
+
+      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToAdd)) {
+        return false;
+      }
+
+      string fullName = this.fileKeyToFileFullName(valueToAdd);
+      if (File.Exists(fullName)) {
+        return false;
+      }
+
+      Directory.CreateDirectory(fullName);
+
+      return true;
     }
 
+    /// <summary>
+    /// For the 'Directory' attribute, this removes an EMPTY directory.
+    /// </summary>
     public bool TryRemoveFromValueRange(string attributeName, string valueToRemove) {
-      return false;
+
+      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToRemove)) {
+        return false;
+      }
+
+      string fullName = this.fileKeyToFileFullName(valueToRemove);
+      if (string.Equals(fullName.TrimEnd(Path.DirectorySeparatorChar), _RootDir.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) {
+        return false; // the root itself cannot be removed
+      }
+
+      if (!Directory.Exists(fullName)) {
+        return false;
+      }
+
+      try {
+        Directory.Delete(fullName, false);
+      }
+      catch (IOException) {
+        return false; // not empty
+      }
+
+      return true;
     }
 
     #endregion
