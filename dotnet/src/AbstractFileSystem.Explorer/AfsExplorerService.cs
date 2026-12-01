@@ -128,6 +128,7 @@ namespace System.IO.Abstraction.Explorer {
         entry.IsMountPoint = (mountChild.Value != null);
         entry.IsVirtual = (mountChild.Value == null);
         entry.IsReadOnly = (mountChild.Value == null || mountChild.Value.IsReadOnly);
+        entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(mountChild.Value), "/");
         directories[entry.Name] = entry;
 
       }
@@ -151,6 +152,7 @@ namespace System.IO.Abstraction.Explorer {
           entry.Path = AfsPathUtil.Combine(normalizedPath, name);
           entry.IsDirectory = true;
           entry.IsReadOnly = mount.IsReadOnly;
+          entry.IconKey = this.GetIconKey(entry, repository, subDirectoryKey);
           directories[name] = entry;
 
         }
@@ -165,10 +167,6 @@ namespace System.IO.Abstraction.Explorer {
       }
       else if (!mountTree.IsVirtualDirectory(normalizedPath)) {
         throw new DirectoryNotFoundException("The directory '" + normalizedPath + "' does not exist.");
-      }
-
-      foreach (AfsExplorerEntry directoryEntry in directories.Values) {
-        directoryEntry.IconKey = this.GetIconKey(directoryEntry, null, null);
       }
 
       List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
@@ -597,6 +595,25 @@ namespace System.IO.Abstraction.Explorer {
       }
 
       return items.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the repository of a mount (only if the shell provider needs local paths and the mount is available).
+    /// </summary>
+    private IAfsRepository GetRepositoryForIcons(AfsMount mount) {
+
+      if (mount == null || !_ShellProvider.RequiresLocalPaths) {
+        return null;
+      }
+
+      try {
+        return mount.Repository;
+      }
+      catch (InvalidOperationException) {
+        // unavailable mount -> the UI will use its generic icon
+        return null;
+      }
+
     }
 
     private string GetIconKey(AfsExplorerEntry entry, IAfsRepository repository, string fileKey) {

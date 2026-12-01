@@ -178,8 +178,145 @@
     treeSelectedPath: '/',
     expanded: { '/': true },
     typeAhead: '',
-    typeAheadTimer: null
+    typeAheadTimer: null,
+    viewMode: 'details', // 'details' | 'thumbs'
+    thumbSize: 96
   };
+
+  // ------------------------------------------------------------------ view mode (per folder)
+
+  // Folder-specific view settings are only persisted when the user explicitly switches the view
+  // mode or zooms. Folders without own settings inherit the currently effective settings.
+  var viewSettingsStorageKey = 'afs.viewSettings';
+  var thumbSizeMin = 32, thumbSizeMax = 256, thumbSizeStep = 16;
+  var viewSettingsSaveTimer = null;
+
+  function loadViewSettings() {
+    try {
+      var raw = localStorage.getItem(viewSettingsStorageKey);
+      var parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function viewSettingsOf(path) {
+    var stored = loadViewSettings()[path.toLowerCase()];
+    if (!stored || (stored.mode !== 'details' && stored.mode !== 'thumbs')) { return null; }
+    var size = parseInt(stored.thumbSize, 10);
+    if (isNaN(size)) { size = state.thumbSize; }
+    return { mode: stored.mode, thumbSize: Math.max(thumbSizeMin, Math.min(thumbSizeMax, size)) };
+  }
+
+  function nearestViewSettingsOf(path) {
+    var current = path;
+    while (true) {
+      var found = viewSettingsOf(current);
+      if (found || current === '/') { return found; }
+      current = parentPath(current);
+    }
+  }
+
+  function persistViewSettings(delayed) {
+    var path = state.currentPath;
+    var mode = state.viewMode, size = state.thumbSize;
+    clearTimeout(viewSettingsSaveTimer);
+    var save = function () {
+      var all = loadViewSettings();
+      all[path.toLowerCase()] = { mode: mode, thumbSize: size };
+      try { localStorage.setItem(viewSettingsStorageKey, JSON.stringify(all)); } catch (e) { /* storage unavailable -> session only */ }
+    };
+    if (delayed) { viewSettingsSaveTimer = setTimeout(save, 400); } else { save(); }
+  }
+
+  // called on navigation: own settings win, otherwise the current settings are inherited (not persisted!)
+  function adoptViewSettingsFor(path, isInitial) {
+    var settings = isInitial ? nearestViewSettingsOf(path) : viewSettingsOf(path);
+    if (settings) {
+      state.viewMode = settings.mode;
+      state.thumbSize = settings.thumbSize;
+    }
+    applyViewModeToDom();
+  }
+
+  function applyViewModeToDom() {
+    var table = document.querySelector('table.list');
+    table.classList.toggle('thumbs', state.viewMode === 'thumbs');
+    $('listPane').style.setProperty('--thumb-size', state.thumbSize + 'px');
+    $('btnViewDetails').classList.toggle('active', state.viewMode === 'details');
+    $('btnViewThumbs').classList.toggle('active', state.viewMode === 'thumbs');
+  }
+
+  function setViewMode(mode) {
+    if (state.viewMode === mode) { return; }
+    state.viewMode = mode;
+    applyViewModeToDom();
+    renderList();
+    scrollToFocus();
+    persistViewSettings(false);
+  }
+
+  function setThumbSize(size) {
+    size = Math.max(thumbSizeMin, Math.min(thumbSizeMax, size));
+    if (size === state.thumbSize) { return; }
+    state.thumbSize = size;
+    applyViewModeToDom();
+    renderList();
+    scrollToFocus();
+    persistViewSettings(true);
+  }
+
+  // Ctrl+wheel: zooms the thumbnails; zooming below the minimum switches to details and vice versa
+  function onListWheel(e) {
+    if (!e.ctrlKey) { return; }
+    e.preventDefault();
+    var zoomIn = e.deltaY < 0;
+    if (state.viewMode === 'details') {
+      if (zoomIn) {
+        state.thumbSize = thumbSizeMin;
+        setViewMode('thumbs');
+      }
+      return;
+    }
+    if (!zoomIn && state.thumbSize <= thumbSizeMin) {
+      setViewMode('details');
+      return;
+    }
+    setThumbSize(state.thumbSize + (zoomIn ? thumbSizeStep : -thumbSizeStep));
+  }
+
+  function thumbColumnCount() {
+    if (state.viewMode !== 'thumbs') { return 1; }
+    var rows = $('listBody').children;
+    if (rows.length === 0) { return 1; }
+    var top = rows[0].offsetTop, count = 0;
+    for (var i = 0; i < rows.length && rows[i].offsetTop === top; i++) { count++; }
+    return Math.max(1, count);
+  }
+
+  var thumbnailExtensions = ' png jpg jpeg gif bmp svg webp ico ';
+
+  function createThumb(entry) {
+    var span = el('span', 'thumb');
+    var useImage = !entry.isDirectory && thumbnailExtensions.indexOf(' ' + extensionOf(entry.name) + ' ') >= 0;
+    var useNativeIcon = !useImage && entry.iconKey && state.hostInfo && state.hostInfo.supportsNativeIcons;
+    if (useImage || useNativeIcon) {
+      var img = document.createElement('img');
+      img.loading = 'lazy';
+      img.draggable = false;
+      if (useImage) {
+        img.src = 'content/download?inline=1&path=' + encodeURIComponent(entry.path);
+      } else {
+        img.src = 'content/icon?size=' + Math.min(256, state.thumbSize) + '&key=' + encodeURIComponent(entry.iconKey);
+      }
+      img.onerror = function () { span.textContent = genericIconOf(entry); };
+      span.appendChild(img);
+    } else {
+      span.textContent = genericIconOf(entry);
+    }
+    return span;
+  }
 
   // ------------------------------------------------------------------ status
 
@@ -222,6 +359,8 @@
 
   // ------------------------------------------------------------------ navigation
 
+  var hasNavigated = false;
+
   function navigate(path, addToHistory) {
     path = path || '/';
     if (addToHistory !== false) {
@@ -232,6 +371,8 @@
     state.currentPath = path;
     state.searchMode = false;
     $('searchInput').value = '';
+    adoptViewSettingsFor(path, !hasNavigated);
+    hasNavigated = true;
     return reload(null).then(function () {
       revealInTree(path);
     });
@@ -422,6 +563,19 @@
       if (cutPaths.indexOf(entry.path) >= 0) { tr.classList.add('cut'); }
       tr.draggable = true;
 
+      if (state.viewMode === 'thumbs') {
+        var thumbCell = el('td', 'thumb-cell');
+        thumbCell.title = entry.name;
+        thumbCell.appendChild(createThumb(entry));
+        thumbCell.appendChild(el('span', 'name', entry.name));
+        tr.appendChild(thumbCell);
+        if (entry.isDirectory) {
+          attachDropTarget(tr, function () { return entry.path; });
+        }
+        body.appendChild(tr);
+        return;
+      }
+
       var nameCell = el('td', 'name-cell');
       nameCell.appendChild(createIcon(entry));
       nameCell.appendChild(el('span', 'name', entry.name));
@@ -518,6 +672,11 @@
 
   function visibleRowCount() {
     var pane = $('listPane');
+    if (state.viewMode === 'thumbs') {
+      var first = $('listBody').children[0];
+      var tileHeight = first ? Math.max(1, first.offsetHeight) : state.thumbSize;
+      return Math.max(1, Math.floor(pane.clientHeight / tileHeight)) * thumbColumnCount();
+    }
     var rowHeight = 24;
     return Math.max(1, Math.floor((pane.clientHeight - 24) / rowHeight) - 1);
   }
@@ -564,7 +723,9 @@
       var rows = $('listBody').children;
       for (var i = 0; i < rows.length; i++) {
         var rowTop = rows[i].offsetTop, rowBottom = rowTop + rows[i].offsetHeight;
-        if (rowBottom > top && rowTop < top + height) { state.selection[i] = true; state.focusIndex = i; }
+        var rowLeft = rows[i].offsetLeft, rowRight = rowLeft + rows[i].offsetWidth;
+        var hitsX = state.viewMode !== 'thumbs' || (rowRight > left && rowLeft < left + width);
+        if (hitsX && rowBottom > top && rowTop < top + height) { state.selection[i] = true; state.focusIndex = i; }
       }
       updateRowClasses();
     }
@@ -1292,8 +1453,16 @@
     var focusEntry = state.focusIndex >= 0 ? state.view[state.focusIndex] : null;
 
     switch (e.key) {
-      case 'ArrowDown': moveFocus(state.focusIndex + 1, e); break;
-      case 'ArrowUp': moveFocus(state.focusIndex < 0 ? 0 : state.focusIndex - 1, e); break;
+      case 'ArrowDown': moveFocus(state.focusIndex + thumbColumnCount(), e); break;
+      case 'ArrowUp': moveFocus(state.focusIndex < 0 ? 0 : state.focusIndex - thumbColumnCount(), e); break;
+      case 'ArrowRight':
+        if (state.viewMode !== 'thumbs') { return; }
+        moveFocus(state.focusIndex + 1, e);
+        break;
+      case 'ArrowLeft':
+        if (state.viewMode !== 'thumbs') { return; }
+        moveFocus(state.focusIndex < 0 ? 0 : state.focusIndex - 1, e);
+        break;
       case 'Home': moveFocus(0, e); break;
       case 'End': moveFocus(state.view.length - 1, e); break;
       case 'PageDown': moveFocus(state.focusIndex + visibleRowCount(), e); break;
@@ -1381,6 +1550,9 @@
     $('btnNewFolder').onclick = newFolder;
     $('btnUpload').onclick = function () { $('uploadInput').click(); };
     $('btnMounts').onclick = showMountsDialog;
+    $('btnViewDetails').onclick = function () { setViewMode('details'); $('listPane').focus(); };
+    $('btnViewThumbs').onclick = function () { setViewMode('thumbs'); $('listPane').focus(); };
+    $('listPane').addEventListener('wheel', onListWheel, { passive: false });
     $('uploadInput').onchange = function () {
       uploadFiles(this.files, state.currentPath);
       this.value = '';

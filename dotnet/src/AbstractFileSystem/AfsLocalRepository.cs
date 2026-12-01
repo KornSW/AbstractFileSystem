@@ -149,7 +149,7 @@ namespace System.IO.Abstraction {
       } 
       else if (!directoryMatch.Contains("*")) {
         var di = new DirectoryInfo(Path.Combine(rootDir, directoryMatch));//TODO: remove leading /
-        allFiles = di.GetFiles(fileNameMatch).Select((f) => f.FullName);
+        allFiles = SafeGetFiles(di.FullName, fileNameMatch);
       }
       else { //full MINIMATCH/GLOB
         var di = new DirectoryInfo(rootDir);
@@ -165,33 +165,88 @@ namespace System.IO.Abstraction {
 
     private IEnumerable<string> GetFileInfosRecursive(DirectoryInfo dirInfo, string fileNameMatch) {
 
-      IEnumerable<FileInfo> files = null;
-      try {
-        files = dirInfo.GetFiles(fileNameMatch);
+      foreach (string file in SafeGetFiles(dirInfo.FullName, fileNameMatch)) {
+        yield return file;
       }
-      catch {
-      }
-      if(files != null) {
-        foreach (var file in files.Select((f) => f.FullName)) {
+
+      foreach (string subDir in SafeGetDirectories(dirInfo.FullName)) {
+        foreach (string file in this.GetFileInfosRecursive(new DirectoryInfo(subDir), fileNameMatch)) {
           yield return file;
-      
         }
       }
 
-      IEnumerable<DirectoryInfo> subDirInfos = null;
+    }
+
+    /// <summary>
+    /// Returns the full names of the files within a directory. Inaccessible directories
+    /// (missing permissions, vanished directories, invalid/too long paths, ...) are treated as empty.
+    /// </summary>
+    private static string[] SafeGetFiles(string directoryFullName, string fileNameMatch) {
+
+      if (string.IsNullOrWhiteSpace(fileNameMatch)) {
+        fileNameMatch = "*";
+      }
+
       try {
-        subDirInfos = dirInfo.GetDirectories();
+#if NET5
+        return Directory.GetFiles(directoryFullName, fileNameMatch, CreateSafeEnumerationOptions());
+#else
+        return Directory.GetFiles(directoryFullName, fileNameMatch);
+#endif
       }
-      catch {
-      }
-      if (subDirInfos != null) { 
-        foreach (var subDirInfo in subDirInfos) {
-          foreach (var file in this.GetFileInfosRecursive(subDirInfo, fileNameMatch)) {
-            yield return file;
-          }
-        }
+      catch (Exception ex) when (IsAccessException(ex)) {
+        return new string[0];
       }
 
+    }
+
+    /// <summary>
+    /// Returns the full names of the direct sub directories of a directory. Inaccessible directories
+    /// (missing permissions, vanished directories, invalid/too long paths, ...) are treated as empty.
+    /// </summary>
+    private static string[] SafeGetDirectories(string directoryFullName) {
+
+      try {
+#if NET5
+        return Directory.GetDirectories(directoryFullName, "*", CreateSafeEnumerationOptions());
+#else
+        return Directory.GetDirectories(directoryFullName);
+#endif
+      }
+      catch (Exception ex) when (IsAccessException(ex)) {
+        return new string[0];
+      }
+
+    }
+
+#if NET5
+    /// <summary>
+    /// Same semantics as the classic overloads (hidden/system entries included, non recursive),
+    /// but inaccessible entries are skipped without throwing an exception at all.
+    /// </summary>
+    private static EnumerationOptions CreateSafeEnumerationOptions() {
+
+      EnumerationOptions options = new EnumerationOptions();
+      options.IgnoreInaccessible = true;
+      options.AttributesToSkip = 0;
+      options.RecurseSubdirectories = false;
+
+      return options;
+    }
+#endif
+
+    /// <summary>
+    /// Identifies all kinds of exceptions which are caused by missing access to a file system location.
+    /// </summary>
+    private static bool IsAccessException(Exception ex) {
+
+      return (
+        ex is UnauthorizedAccessException ||
+        ex is Security.SecurityException ||
+        ex is IOException || // includes DirectoryNotFound, PathTooLong, sharing violations, offline drives
+        ex is NotSupportedException ||
+        ex is ArgumentException
+      );
     }
 
     private IEnumerable<IDictionary<string,string>> BuildAttributes(IEnumerable<string> fileFullNames, params string[] attribNames) {  
@@ -303,7 +358,7 @@ namespace System.IO.Abstraction {
         remainingFilter.Remove(AfsWellknownAttributeNames.Directory);
         string localDir = this.fileKeyToFileFullName(directoryFilter);
         if (Directory.Exists(localDir)) {
-          fileFullNames = Directory.GetFiles(localDir);
+          fileFullNames = SafeGetFiles(localDir, "*");
         }
         else {
           fileFullNames = new string[0];
@@ -382,6 +437,11 @@ namespace System.IO.Abstraction {
 
       if (includedAttributeNames.Contains(AfsWellknownAttributeNames.FileName))
         attribs[AfsWellknownAttributeNames.FileName] = Path.GetFileName(fileKey.Replace('/', Path.DirectorySeparatorChar));
+
+      if (!fi.Exists) {
+        // vanished or inaccessible file -> only the name based attributes are available
+        return attribs;
+      }
 
       if (includedAttributeNames.Contains(AfsWellknownAttributeNames.FileSizeBytes))
         attribs[AfsWellknownAttributeNames.FileSizeBytes] = fi.Length.ToString();
@@ -779,13 +839,8 @@ namespace System.IO.Abstraction {
         }
 
         List<string> children = new List<string>();
-        try {
-          foreach (string subDir in Directory.GetDirectories(parentFullName)) {
-            children.Add(this.fileFullNameToFileKey(subDir));
-          }
-        }
-        catch (UnauthorizedAccessException) {
-          // no access -> no children visible
+        foreach (string subDir in SafeGetDirectories(parentFullName)) {
+          children.Add(this.fileFullNameToFileKey(subDir));
         }
 
         return children.ToArray();
@@ -803,15 +858,7 @@ namespace System.IO.Abstraction {
 
     private void CollectDirectoryKeysRecursive(string directoryFullName, List<string> target) {
 
-      string[] subDirs;
-      try {
-        subDirs = Directory.GetDirectories(directoryFullName);
-      }
-      catch (UnauthorizedAccessException) {
-        return;
-      }
-
-      foreach (string subDir in subDirs) {
+      foreach (string subDir in SafeGetDirectories(directoryFullName)) {
         target.Add(this.fileFullNameToFileKey(subDir));
         this.CollectDirectoryKeysRecursive(subDir, target);
       }

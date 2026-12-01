@@ -1,10 +1,11 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace System.IO.Abstraction.Explorer.Windows {
 
@@ -23,6 +24,22 @@ namespace System.IO.Abstraction.Explorer.Windows {
 
     private const string _ExtensionIconPrefix = "ext:";
     private const string _FileIconPrefix = "file:";
+    private const string _ResourceIconPrefix = "res:";
+
+    // format: 'shell:<iconIndex>,<overlayIndex>|<fallbackIconKey>'
+    private const string _NativeShellIconPrefix = "shell:";
+    private const char _NativeShellIconFallbackSeparator = '|';
+
+    // icon resources of the Windows shell (positive values = index, negative values = resource id)
+    private const string _Shell32 = @"%SystemRoot%\System32\shell32.dll";
+    private const string _ImageRes = @"%SystemRoot%\System32\imageres.dll";
+    private const string _DefaultFolderIcon = _Shell32 + ",3";
+    private const string _SystemDriveIcon = _ImageRes + ",-36";
+    private const string _RemovableDriveIcon = _Shell32 + ",7";
+    private const string _FixedDriveIcon = _Shell32 + ",8";
+    private const string _NetworkDriveIcon = _Shell32 + ",9";
+    private const string _CdRomDriveIcon = _Shell32 + ",11";
+    private const string _RamDriveIcon = _Shell32 + ",12";
 
     private static string[] _ExtensionsWithIndividualIcons = new string[] { ".exe", ".ico", ".lnk", ".url", ".msi", ".scr", ".cpl" };
 
@@ -70,12 +87,31 @@ namespace System.IO.Abstraction.Explorer.Windows {
     #region " Icons "
 
     /// <summary>
-    /// Returns an icon key per extension or (for EXE/ICO/LNK files) per file.
+    /// Returns the icon key of an item. If the native Windows shell is available, the key represents exactly
+    /// the icon of the Windows Explorer (incl. overlays like the OneDrive sync state) and additionally contains
+    /// the managed icon key as fallback.
     /// </summary>
     public override string GetIconKey(AfsShellItem item) {
 
+      string managedIconKey = this.GetManagedIconKey(item);
+
+      int iconIndex;
+      int overlayIndex;
+      if (AfsWindowsNativeShellIcons.TryGetSystemIconIndex(item.LocalPath, out iconIndex, out overlayIndex)) {
+        return _NativeShellIconPrefix + iconIndex + "," + overlayIndex + _NativeShellIconFallbackSeparator + managedIconKey;
+      }
+
+      return managedIconKey;
+    }
+
+    /// <summary>
+    /// Returns an icon key per extension or (for EXE/ICO/LNK files) per file.
+    /// Directories are getting the original shell icon (drive icons, folders with a custom icon like OneDrive or the default folder icon).
+    /// </summary>
+    private string GetManagedIconKey(AfsShellItem item) {
+
       if (item.IsDirectory) {
-        return string.Empty;
+        return _ResourceIconPrefix + this.GetDirectoryIconResource(item.LocalPath);
       }
 
       string extension = Path.GetExtension(item.Name).ToLowerInvariant();
@@ -105,6 +141,59 @@ namespace System.IO.Abstraction.Explorer.Windows {
         }
       }
 
+      byte[] png;
+
+      if (iconKey.StartsWith(_NativeShellIconPrefix, StringComparison.Ordinal)) {
+        png = this.LoadNativeShellIconPng(iconKey, sizePx);
+      }
+      else {
+        png = this.LoadManagedIconPng(iconKey, sizePx);
+      }
+
+      lock (_IconCache) {
+        _IconCache[cacheKey] = png;
+      }
+
+      return png;
+    }
+
+    /// <summary>
+    /// Renders the native shell icon or (if this fails) the managed fallback icon.
+    /// </summary>
+    private byte[] LoadNativeShellIconPng(string iconKey, int sizePx) {
+
+      string nativePart = iconKey.Substring(_NativeShellIconPrefix.Length);
+      string fallbackIconKey = string.Empty;
+
+      int separatorIndex = nativePart.IndexOf(_NativeShellIconFallbackSeparator);
+      if (separatorIndex >= 0) {
+        fallbackIconKey = nativePart.Substring(separatorIndex + 1);
+        nativePart = nativePart.Substring(0, separatorIndex);
+      }
+
+      string[] indices = nativePart.Split(',');
+      int iconIndex = -1;
+      int overlayIndex = 0;
+
+      if (indices.Length == 2 && int.TryParse(indices[0], out iconIndex) && int.TryParse(indices[1], out overlayIndex)) {
+
+        using (Bitmap bitmap = AfsWindowsNativeShellIcons.TryGetSystemIcon(iconIndex, overlayIndex, sizePx)) {
+          if (bitmap != null) {
+            return this.ConvertBitmapToPng(bitmap, sizePx);
+          }
+        }
+
+      }
+
+      if (string.IsNullOrEmpty(fallbackIconKey)) {
+        return null;
+      }
+
+      return this.LoadManagedIconPng(fallbackIconKey, sizePx);
+    }
+
+    private byte[] LoadManagedIconPng(string iconKey, int sizePx) {
+
       string sourceFile = null;
 
       if (iconKey.StartsWith(_FileIconPrefix, StringComparison.Ordinal)) {
@@ -114,16 +203,15 @@ namespace System.IO.Abstraction.Explorer.Windows {
         sourceFile = this.GetIconSampleFile(iconKey.Substring(_ExtensionIconPrefix.Length));
       }
 
-      byte[] png = null;
+      if (iconKey.StartsWith(_ResourceIconPrefix, StringComparison.Ordinal)) {
+        return this.ExtractResourceIconAsPng(iconKey.Substring(_ResourceIconPrefix.Length), sizePx);
+      }
+
       if (sourceFile != null && File.Exists(sourceFile)) {
-        png = this.ExtractIconAsPng(sourceFile, sizePx);
+        return this.ExtractIconAsPng(sourceFile, sizePx);
       }
 
-      lock (_IconCache) {
-        _IconCache[cacheKey] = png;
-      }
-
-      return png;
+      return null;
     }
 
     /// <summary>
@@ -160,23 +248,271 @@ namespace System.IO.Abstraction.Explorer.Windows {
       }
 
       using (icon) {
-        using (Bitmap source = icon.ToBitmap()) {
-          using (Bitmap scaled = new Bitmap(sizePx, sizePx, PixelFormat.Format32bppArgb)) {
+        return this.ConvertIconToPng(icon, sizePx);
+      }
 
-            using (Graphics graphics = Graphics.FromImage(scaled)) {
-              graphics.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-              graphics.DrawImage(source, 0, 0, sizePx, sizePx);
-            }
+    }
 
-            using (MemoryStream stream = new MemoryStream()) {
-              scaled.Save(stream, ImageFormat.Png);
-              return stream.ToArray();
-            }
+    /// <summary>
+    /// Extracts an icon from a resource location in the format 'path,index' (negative index = resource id).
+    /// </summary>
+    private byte[] ExtractResourceIconAsPng(string iconResource, int sizePx) {
 
+      string fileName;
+      int index;
+      if (!TryParseIconResource(iconResource, out fileName, out index) || !File.Exists(fileName)) {
+        return null;
+      }
+
+      Icon icon;
+      try {
+        icon = Icon.ExtractIcon(fileName, index, sizePx);
+      }
+      catch (ArgumentException) {
+        return null;
+      }
+      catch (IOException) {
+        return null;
+      }
+
+      if (icon == null) {
+        return null;
+      }
+
+      using (icon) {
+        return this.ConvertIconToPng(icon, sizePx);
+      }
+
+    }
+
+    private byte[] ConvertIconToPng(Icon icon, int sizePx) {
+
+      using (Bitmap source = icon.ToBitmap()) {
+        return this.ConvertBitmapToPng(source, sizePx);
+      }
+
+    }
+
+    private byte[] ConvertBitmapToPng(Bitmap source, int sizePx) {
+
+      using (Bitmap scaled = new Bitmap(sizePx, sizePx, PixelFormat.Format32bppArgb)) {
+
+        using (Graphics graphics = Graphics.FromImage(scaled)) {
+          graphics.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+          graphics.DrawImage(source, 0, 0, sizePx, sizePx);
+        }
+
+        using (MemoryStream stream = new MemoryStream()) {
+          scaled.Save(stream, ImageFormat.Png);
+          return stream.ToArray();
+        }
+
+      }
+
+    }
+
+    /// <summary>
+    /// Determines the icon resource ('path,index') of a directory like the Windows Explorer does:
+    /// drive roots are getting a drive icon, folders with a 'desktop.ini' (e.g. OneDrive, Downloads, ...)
+    /// are getting their custom icon, all other folders the default folder icon.
+    /// </summary>
+    private string GetDirectoryIconResource(string localPath) {
+
+      if (string.IsNullOrEmpty(localPath)) {
+        return Environment.ExpandEnvironmentVariables(this.GetDefaultFolderIcon());
+      }
+
+      string driveIcon = this.GetDriveIconResource(localPath);
+      if (driveIcon != null) {
+        return Environment.ExpandEnvironmentVariables(driveIcon);
+      }
+
+      string customIcon = this.GetDesktopIniIconResource(localPath);
+      if (customIcon != null) {
+        return customIcon;
+      }
+
+      return Environment.ExpandEnvironmentVariables(this.GetDefaultFolderIcon());
+    }
+
+    /// <summary>
+    /// Returns the drive icon resource, if the given path is the root of a drive (otherwise null).
+    /// </summary>
+    private string GetDriveIconResource(string localPath) {
+
+      string fullPath;
+      try {
+        fullPath = Path.GetFullPath(localPath);
+      }
+      catch (ArgumentException) {
+        return null;
+      }
+      catch (NotSupportedException) {
+        return null;
+      }
+
+      string root = Path.GetPathRoot(fullPath);
+      if (string.IsNullOrEmpty(root) || !string.Equals(fullPath.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) {
+        return null;
+      }
+
+      // UNC share root
+      if (root.StartsWith(@"\\", StringComparison.Ordinal)) {
+        return _NetworkDriveIcon;
+      }
+
+      string systemRoot = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+      if (string.Equals(root, systemRoot, StringComparison.OrdinalIgnoreCase)) {
+        return _SystemDriveIcon;
+      }
+
+      DriveType driveType;
+      try {
+        driveType = new DriveInfo(root).DriveType;
+      }
+      catch (ArgumentException) {
+        return _FixedDriveIcon;
+      }
+
+      switch (driveType) {
+        case DriveType.Removable:
+          return _RemovableDriveIcon;
+        case DriveType.Network:
+          return _NetworkDriveIcon;
+        case DriveType.CDRom:
+          return _CdRomDriveIcon;
+        case DriveType.Ram:
+          return _RamDriveIcon;
+        default:
+          return _FixedDriveIcon;
+      }
+
+    }
+
+    /// <summary>
+    /// Reads the custom folder icon from the '[.ShellClassInfo]' section of the 'desktop.ini' (null, if there is none).
+    /// </summary>
+    private string GetDesktopIniIconResource(string directory) {
+
+      string desktopIni = Path.Combine(directory, "desktop.ini");
+
+      string[] lines;
+      try {
+        if (!File.Exists(desktopIni)) {
+          return null;
+        }
+        lines = File.ReadAllLines(desktopIni);
+      }
+      catch (IOException) {
+        return null;
+      }
+      catch (UnauthorizedAccessException) {
+        return null;
+      }
+
+      bool inShellClassInfo = false;
+      string iconResource = null;
+      string iconFile = null;
+      string iconIndex = "0";
+
+      foreach (string rawLine in lines) {
+
+        string line = rawLine.Trim();
+
+        if (line.StartsWith("[", StringComparison.Ordinal)) {
+          inShellClassInfo = string.Equals(line, "[.ShellClassInfo]", StringComparison.OrdinalIgnoreCase);
+          continue;
+        }
+
+        int separatorIndex = line.IndexOf('=');
+        if (!inShellClassInfo || separatorIndex <= 0) {
+          continue;
+        }
+
+        string name = line.Substring(0, separatorIndex).Trim();
+        string value = line.Substring(separatorIndex + 1).Trim();
+
+        if (string.Equals(name, "IconResource", StringComparison.OrdinalIgnoreCase)) {
+          iconResource = value;
+        }
+        else if (string.Equals(name, "IconFile", StringComparison.OrdinalIgnoreCase)) {
+          iconFile = value;
+        }
+        else if (string.Equals(name, "IconIndex", StringComparison.OrdinalIgnoreCase)) {
+          iconIndex = value;
+        }
+
+      }
+
+      if (string.IsNullOrEmpty(iconResource)) {
+        if (string.IsNullOrEmpty(iconFile)) {
+          return null;
+        }
+        iconResource = iconFile + "," + iconIndex;
+      }
+
+      string fileName;
+      int index;
+      if (!TryParseIconResource(iconResource, out fileName, out index)) {
+        return null;
+      }
+
+      // relative icon files are located within the folder itself
+      if (!Path.IsPathRooted(fileName)) {
+        fileName = Path.Combine(directory, fileName);
+      }
+
+      if (!File.Exists(fileName)) {
+        return null;
+      }
+
+      return fileName + "," + index;
+    }
+
+    /// <summary>
+    /// Returns the default folder icon as registered within the Windows shell.
+    /// </summary>
+    private string GetDefaultFolderIcon() {
+
+      using (RegistryKey key = Registry.ClassesRoot.OpenSubKey(@"Folder\DefaultIcon")) {
+
+        if (key != null) {
+          string value = key.GetValue(null) as string;
+          if (!string.IsNullOrEmpty(value)) {
+            return value;
           }
+        }
+
+      }
+
+      return _DefaultFolderIcon;
+    }
+
+    /// <summary>
+    /// Parses an icon resource location like '%SystemRoot%\System32\imageres.dll,-36' (the index is optional).
+    /// </summary>
+    private static bool TryParseIconResource(string iconResource, out string fileName, out int index) {
+
+      fileName = null;
+      index = 0;
+
+      if (string.IsNullOrWhiteSpace(iconResource)) {
+        return false;
+      }
+
+      string path = iconResource.Trim();
+      int commaIndex = path.LastIndexOf(',');
+      if (commaIndex > 0) {
+        int parsedIndex;
+        if (int.TryParse(path.Substring(commaIndex + 1).Trim(), out parsedIndex)) {
+          index = parsedIndex;
+          path = path.Substring(0, commaIndex);
         }
       }
 
+      fileName = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+
+      return (fileName.Length > 0);
     }
 
     #endregion
