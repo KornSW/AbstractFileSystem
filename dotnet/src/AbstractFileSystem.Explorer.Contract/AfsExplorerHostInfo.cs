@@ -18,6 +18,32 @@ namespace System.IO.Abstraction.Explorer {
     private bool _SupportsRevealInOsExplorer = false;
     private bool _SupportsClipboardFiles = false;
     private int _MaxUploadChunkBytes = 1048576;
+    private bool _IsBackendAdministrationAvailable = false;
+    private bool _BackendAdministrationRequiresToken = false;
+
+    /// <summary>
+    /// True, if the backend administration methods are published (on the route 'api/repository').
+    /// </summary>
+    public bool IsBackendAdministrationAvailable {
+      get {
+        return _IsBackendAdministrationAvailable;
+      }
+      set {
+        _IsBackendAdministrationAvailable = value;
+      }
+    }
+
+    /// <summary>
+    /// True, if calls to the backend administration methods require a bearer token (with the administration scope).
+    /// </summary>
+    public bool BackendAdministrationRequiresToken {
+      get {
+        return _BackendAdministrationRequiresToken;
+      }
+      set {
+        _BackendAdministrationRequiresToken = value;
+      }
+    }
 
     /// <summary>
     /// 'WebService' or 'Desktop'.

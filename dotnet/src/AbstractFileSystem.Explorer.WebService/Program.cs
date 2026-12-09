@@ -1,7 +1,9 @@
-using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Security.AccessTokenHandling;
 using System.Collections.Generic;
 
 namespace System.IO.Abstraction.Explorer.WebService {
@@ -36,6 +38,51 @@ namespace System.IO.Abstraction.Explorer.WebService {
 
       builder.Services.AddControllers().AddNewtonsoftJson();
 
+      // secrets (client secrets, refresh tokens) are encrypted with a persistent key ring,
+      // otherwise they could not be decrypted anymore after a restart
+      string secretStoreDirectory = config.GetValue<string>("AfsExplorer:SecretStoreDirectory");
+      if (string.IsNullOrWhiteSpace(secretStoreDirectory)) {
+        secretStoreDirectory = Path.Combine(mountStoreDirectory, "Secrets");
+      }
+      secretStoreDirectory = Environment.ExpandEnvironmentVariables(secretStoreDirectory);
+
+      DirectoryInfo keyRingDirectory = new DirectoryInfo(Path.Combine(secretStoreDirectory, "KeyRing"));
+      keyRingDirectory.Create();
+
+      bool enableOneDrive = config.GetValue<bool>("AfsExplorer:EnableOneDrive", true);
+
+      bool enableAdministration = config.GetValue<bool>("AfsExplorer:Administration:Enabled", true);
+      string requiredApiPermission = config.GetValue<string>("AfsExplorer:Administration:RequiredApiPermission");
+      if (string.IsNullOrWhiteSpace(requiredApiPermission)) {
+        requiredApiPermission = AfsBackendAdministrationSettings.DefaultRequiredApiPermission;
+      }
+
+      // the administration is only reachable with a validated token (fail closed, if not configured)
+      AuthTokenConfig authTokenConfig = config.GetSection("AfsExplorer:Administration:TokenValidation").Get<AuthTokenConfig>();
+      IAccessTokenIntrospector administrationIntrospector = AfsBackendAdministrationIntrospection.CreateFromConfig(authTokenConfig);
+      if (enableAdministration && administrationIntrospector == null) {
+        Console.WriteLine(
+          "AFS-Explorer: the backend administration is disabled, because no token validation " +
+          "('AfsExplorer:Administration:TokenValidation' with ValidationMode 'LOCAL_JWT_VALIDATION' or 'OAUTH_INTROSPECTION_ENDPOINT') is configured."
+        );
+        enableAdministration = false;
+      }
+
+      // the connection manager needs the data protection provider before the DI container is built
+      IDataProtectionProvider dataProtectionProvider = DataProtectionProvider.Create(keyRingDirectory, (IDataProtectionBuilder b) => {
+        b.SetApplicationName("KornSW.AFS.Explorer.WebService");
+        if (OperatingSystem.IsWindows()) {
+          b.ProtectKeysWithDpapi(protectToLocalMachine: true);
+        }
+      });
+
+      AfsOneDriveConnectionManager oneDriveConnectionManager = null;
+      if (enableOneDrive) {
+        oneDriveConnectionManager = new AfsOneDriveConnectionManager(
+          secretStoreDirectory, new AfsDataProtectionSecretProtector(dataProtectionProvider)
+        );
+      }
+
       builder.Services.AddAfsExplorer((AfsExplorerOptions options) => {
 
         options.HostKind = "WebService";
@@ -54,7 +101,20 @@ namespace System.IO.Abstraction.Explorer.WebService {
         options.ProviderFactories.Add(new AfsLocalRepositoryProviderFactory(allowedLocalRoots));
         options.ProviderFactories.Add(new AfsUjmwRepositoryProviderFactory());
 
+        options.OneDriveConnectionManager = oneDriveConnectionManager;
+        options.BackendAdministration.IsEnabled = enableAdministration;
+        options.BackendAdministration.IsTrustedHost = false;
+        options.BackendAdministration.RequiredApiPermission = requiredApiPermission;
+        options.BackendAdministration.Introspector = administrationIntrospector;
+
       });
+
+      if (enableAdministration) {
+        Console.WriteLine(
+          "AFS-Explorer: the backend administration is enabled (" + authTokenConfig.ValidationMode + ") on the UJMW route " +
+          "'/afs-explorer" + AfsExplorerAspNetExtensions.RepositoryRoute + "' and requires the scope 'API:" + requiredApiPermission + "'."
+        );
+      }
 
       WebApplication app = builder.Build();
 

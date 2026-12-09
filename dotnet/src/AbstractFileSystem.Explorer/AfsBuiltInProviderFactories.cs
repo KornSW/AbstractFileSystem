@@ -103,7 +103,7 @@ namespace System.IO.Abstraction.Explorer {
         return new AfsProviderTypeDescriptor {
           ProviderType = ProviderTypeName,
           DisplayName = "Remote Repository (UJMW)",
-          Description = "Mounts a remote IAfsRepository endpoint (for example 'https://server/afs').",
+          Description = "Mounts a remote IAfsRepository UJMW endpoint (for another AFS-Explorer host: 'http://server:port/afs-explorer/api/repository').",
           SettingNames = new string[] { UrlSetting, AuthorizationHeaderSetting }
         };
       }

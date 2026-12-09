@@ -29,4 +29,7 @@
       <Generator>TextTemplatingFileGenerator</Generator>
     </Content>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)Pipes\AfsAggregationPipe.cs.new" />
+  </ItemGroup>
 </Project>

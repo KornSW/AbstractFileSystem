@@ -1,23 +1,27 @@
 using System.Collections.Generic;
 using System.Linq;
+using AfsAggregationMountpoint = System.IO.Abstraction.AfsAggregationPipe.AfsAggregationMountpoint;
 
 namespace System.IO.Abstraction.Explorer {
 
   /// <summary>
-  /// Resolved location of a virtual path.
+  /// Resolved location of a virtual path (= a key or directory within the AfsAggregationPipe).
   /// </summary>
   internal class AfsResolvedLocation {
 
     private string _VirtualPath;
-    private AfsMount _Mount;
+    private AfsAggregationMountpoint _MountPoint;
     private string _RelativePath;
 
-    public AfsResolvedLocation(string virtualPath, AfsMount mount, string relativePath) {
+    public AfsResolvedLocation(string virtualPath, AfsAggregationMountpoint mountPoint, string relativePath) {
       _VirtualPath = virtualPath;
-      _Mount = mount;
+      _MountPoint = mountPoint;
       _RelativePath = relativePath;
     }
 
+    /// <summary>
+    /// The normalized virtual path, which is also the key/directory within the AfsAggregationPipe.
+    /// </summary>
     public string VirtualPath {
       get {
         return _VirtualPath;
@@ -25,16 +29,16 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// null for purely virtual directories.
+    /// The responsible mount-point (null for purely virtual directories).
     /// </summary>
-    public AfsMount Mount {
+    public AfsAggregationMountpoint MountPoint {
       get {
-        return _Mount;
+        return _MountPoint;
       }
     }
 
     /// <summary>
-    /// The path within the repository ('/' = root of the mount).
+    /// The path within the mount-point ('/' = root of the mount-point, null for purely virtual directories).
     /// </summary>
     public string RelativePath {
       get {
@@ -45,13 +49,29 @@ namespace System.IO.Abstraction.Explorer {
   }
 
   /// <summary>
-  /// Default implementation of IAfsExplorerService (operates on the mount tree of the current profile).
+  /// Default implementation of IAfsExplorerService. All operations are executed against the AfsAggregationPipe
+  /// of the current profile (which is composed from the mount configuration), so the virtual paths of the
+  /// explorer are identical to the keys/directories of the aggregated repository.
   /// </summary>
   public class AfsExplorerService : IAfsExplorerService {
 
     private AfsExplorerSessionManager _SessionManager;
     private IAfsExplorerApplicationHost _ApplicationHost;
     private IAfsShellConvenienceProvider _ShellProvider;
+    private AfsBackendAdministrationSettings _AdministrationSettings = new AfsBackendAdministrationSettings();
+
+    public AfsExplorerService(
+      AfsExplorerSessionManager sessionManager,
+      IAfsExplorerApplicationHost applicationHost,
+      IAfsShellConvenienceProvider shellProvider,
+      AfsBackendAdministrationSettings administrationSettings
+    ) : this(sessionManager, applicationHost, shellProvider) {
+
+      if (administrationSettings != null) {
+        _AdministrationSettings = administrationSettings;
+      }
+
+    }
 
     public AfsExplorerService(
       AfsExplorerSessionManager sessionManager,
@@ -63,9 +83,12 @@ namespace System.IO.Abstraction.Explorer {
       _ShellProvider = shellProvider;
     }
 
-    private AfsMountTree MountTree {
+    /// <summary>
+    /// The aggregated repository of the current profile.
+    /// </summary>
+    private AfsAggregationPipe Repository {
       get {
-        return _SessionManager.GetCurrentMountTree();
+        return _SessionManager.GetCurrentRepository();
       }
     }
 
@@ -83,6 +106,8 @@ namespace System.IO.Abstraction.Explorer {
       hostInfo.ProfileId = _SessionManager.GetCurrentProfileId();
       hostInfo.ShellProviderName = _ShellProvider.ProviderName;
       hostInfo.MaxUploadChunkBytes = AfsContentTransfer.ChunkSize;
+      hostInfo.IsBackendAdministrationAvailable = _AdministrationSettings.IsEnabled;
+      hostInfo.BackendAdministrationRequiresToken = !_AdministrationSettings.IsTrustedHost;
 
       _ShellProvider.ApplyCapabilities(hostInfo);
 
@@ -119,7 +144,7 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// Loads the details of the given files and directories in bulk (grouped per mount).
+    /// Loads the details of the given files and directories in bulk (grouped per mount-point).
     /// </summary>
     public AfsExplorerEntry[] LoadEntryDetails(string[] filePaths, string[] directoryPaths) {
 
@@ -138,33 +163,35 @@ namespace System.IO.Abstraction.Explorer {
 
     private AfsExplorerEntry[] LoadFileDetails(string[] filePaths) {
 
-      Dictionary<AfsMount, List<AfsResolvedLocation>> locationsPerMount = new Dictionary<AfsMount, List<AfsResolvedLocation>>();
+      AfsAggregationPipe repository = this.Repository;
+      Dictionary<AfsAggregationMountpoint, List<string>> keysPerMountPoint = new Dictionary<AfsAggregationMountpoint, List<string>>();
 
       foreach (string filePath in filePaths) {
 
-        AfsResolvedLocation location = this.TryResolve(filePath);
-        if (location == null || location.Mount == null || location.RelativePath == "/") {
+        AfsResolvedLocation location = this.TryResolve(repository, filePath);
+        if (location == null || location.MountPoint == null || location.RelativePath == "/") {
           continue;
         }
 
-        List<AfsResolvedLocation> locations;
-        if (!locationsPerMount.TryGetValue(location.Mount, out locations)) {
-          locations = new List<AfsResolvedLocation>();
-          locationsPerMount[location.Mount] = locations;
+        List<string> keys;
+        if (!keysPerMountPoint.TryGetValue(location.MountPoint, out keys)) {
+          keys = new List<string>();
+          keysPerMountPoint[location.MountPoint] = keys;
         }
-        locations.Add(location);
+        keys.Add(location.VirtualPath);
 
       }
 
       List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
 
-      foreach (KeyValuePair<AfsMount, List<AfsResolvedLocation>> group in locationsPerMount) {
+      // grouped per mount-point, so that one unavailable source does not affect the others
+      foreach (KeyValuePair<AfsAggregationMountpoint, List<string>> group in keysPerMountPoint) {
 
-        string[] virtualDirectories = group.Value.Select((AfsResolvedLocation l) => AfsPathUtil.GetParent(l.VirtualPath)).ToArray();
-        string[] fileKeys = group.Value.Select((AfsResolvedLocation l) => l.RelativePath).ToArray();
+        string[] fileKeys = group.Value.ToArray();
+        string[] virtualDirectories = fileKeys.Select((string k) => AfsPathUtil.GetParent(k)).ToArray();
 
         try {
-          result.AddRange(this.BuildFileEntries(group.Key, virtualDirectories, fileKeys));
+          result.AddRange(this.BuildFileEntries(repository, group.Key, virtualDirectories, fileKeys));
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException) {
           // unavailable mounts or inaccessible files -> the UI keeps the entries without details
@@ -178,11 +205,12 @@ namespace System.IO.Abstraction.Explorer {
 
     private AfsExplorerEntry[] LoadDirectoryDetails(string[] directoryPaths) {
 
+      AfsAggregationPipe repository = this.Repository;
       List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
 
       foreach (string directoryPath in directoryPaths) {
 
-        AfsResolvedLocation location = this.TryResolve(directoryPath);
+        AfsResolvedLocation location = this.TryResolve(repository, directoryPath);
         if (location == null) {
           continue;
         }
@@ -194,19 +222,20 @@ namespace System.IO.Abstraction.Explorer {
 
         try {
 
-          if (location.Mount == null) {
+          if (location.MountPoint == null) {
             entry.IsVirtual = true;
             entry.IsReadOnly = true;
-            entry.IconKey = this.GetIconKey(entry, null, "/");
+            entry.IconKey = this.GetIconKey(entry, null, location.VirtualPath);
           }
           else if (location.RelativePath == "/") {
             entry.IsMountPoint = true;
-            entry.IsReadOnly = location.Mount.IsReadOnly;
-            entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(location.Mount), "/");
+            entry.IsReadOnly = location.MountPoint.IsReadOnly;
+            entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(repository, location.MountPoint), location.VirtualPath);
           }
           else {
-            entry.IsReadOnly = location.Mount.IsReadOnly;
-            entry.IconKey = this.GetIconKey(entry, location.Mount.Repository, location.RelativePath);
+            this.EnsureAvailable(location.MountPoint);
+            entry.IsReadOnly = location.MountPoint.IsReadOnly;
+            entry.IconKey = this.GetIconKey(entry, repository, location.VirtualPath);
           }
 
         }
@@ -222,10 +251,10 @@ namespace System.IO.Abstraction.Explorer {
       return result.ToArray();
     }
 
-    private AfsResolvedLocation TryResolve(string path) {
+    private AfsResolvedLocation TryResolve(AfsAggregationPipe repository, string path) {
 
       try {
-        return this.Resolve(path);
+        return this.Resolve(repository, path);
       }
       catch (Exception ex) when (ex is FileNotFoundException || ex is ArgumentException) {
         // vanished or invalid paths are simply omitted from bulk results
@@ -237,82 +266,48 @@ namespace System.IO.Abstraction.Explorer {
     private AfsExplorerEntry[] ListDirectoryInternal(string path, bool includeFiles, bool quick) {
 
       string normalizedPath = AfsPathUtil.Normalize(path);
-      AfsMountTree mountTree = this.MountTree;
+      AfsAggregationPipe repository = this.Repository;
+
+      AfsAggregationMountpoint owningMountPoint;
+      string relativePath;
+      bool isWithinMountPoint = repository.TryResolveMountPoint(normalizedPath, out owningMountPoint, out relativePath);
+
+      if (!isWithinMountPoint && !repository.IsVirtualDirectory(normalizedPath)) {
+        throw new DirectoryNotFoundException("The directory '" + normalizedPath + "' does not exist.");
+      }
+      if (isWithinMountPoint) {
+        this.EnsureAvailable(owningMountPoint);
+      }
 
       Dictionary<string, AfsExplorerEntry> directories = new Dictionary<string, AfsExplorerEntry>(StringComparer.OrdinalIgnoreCase);
       List<AfsExplorerEntry> files = new List<AfsExplorerEntry>();
 
-      // 1) directories, which are coming from mount paths
-      Dictionary<string, AfsMount> mountChildren = mountTree.GetMountDerivedChildren(normalizedPath);
-      foreach (KeyValuePair<string, AfsMount> mountChild in mountChildren) {
+      // 1) directories (the aggregation is delivering virtual directories, mount-points and source directories)
+      foreach (string subDirectoryPath in this.GetSubDirectoryPaths(repository, normalizedPath)) {
 
-        AfsExplorerEntry entry = new AfsExplorerEntry();
-        entry.Name = mountChild.Key;
-        entry.Path = AfsPathUtil.Combine(normalizedPath, mountChild.Key);
-        entry.IsDirectory = true;
-        entry.IsMountPoint = (mountChild.Value != null);
-        entry.IsVirtual = (mountChild.Value == null);
-        entry.IsReadOnly = (mountChild.Value == null || mountChild.Value.IsReadOnly);
+        string name = AfsPathUtil.GetName(subDirectoryPath);
+        if (string.IsNullOrEmpty(name) || directories.ContainsKey(name)) {
+          continue;
+        }
+
+        AfsExplorerEntry entry = this.BuildDirectoryEntry(repository, subDirectoryPath, quick);
+        directories[name] = entry;
+
+      }
+
+      // 2) files (only present, if the directory is located within a mount-point)
+      if (isWithinMountPoint && includeFiles) {
+
+        string[] fileKeys = this.GetFileKeys(repository, normalizedPath);
 
         if (quick) {
-          entry.DetailsPending = true;
+          files.AddRange(this.BuildQuickFileEntries(repository, owningMountPoint, normalizedPath, fileKeys));
         }
         else {
-          entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(mountChild.Value), "/");
+          string[] virtualDirectories = Enumerable.Repeat(normalizedPath, fileKeys.Length).ToArray();
+          files.AddRange(this.BuildFileEntries(repository, owningMountPoint, virtualDirectories, fileKeys));
         }
 
-        directories[entry.Name] = entry;
-
-      }
-
-      // 2) content of the repository (if the path is located within a mount)
-      AfsMount mount;
-      string relativePath;
-      if (mountTree.TryResolve(normalizedPath, out mount, out relativePath)) {
-
-        IAfsRepository repository = mount.Repository;
-
-        foreach (string subDirectoryKey in this.GetSubDirectoryKeys(mount, relativePath)) {
-
-          string name = AfsPathUtil.GetName(subDirectoryKey);
-          if (string.IsNullOrEmpty(name) || directories.ContainsKey(name)) {
-            continue;
-          }
-
-          AfsExplorerEntry entry = new AfsExplorerEntry();
-          entry.Name = name;
-          entry.Path = AfsPathUtil.Combine(normalizedPath, name);
-          entry.IsDirectory = true;
-          entry.IsReadOnly = mount.IsReadOnly;
-
-          if (quick) {
-            entry.DetailsPending = true;
-          }
-          else {
-            entry.IconKey = this.GetIconKey(entry, repository, subDirectoryKey);
-          }
-
-          directories[name] = entry;
-
-        }
-
-        if (includeFiles) {
-
-          string[] fileKeys = this.GetFileKeys(mount, relativePath);
-
-          if (quick) {
-            files.AddRange(this.BuildQuickFileEntries(mount, normalizedPath, fileKeys));
-          }
-          else {
-            string[] virtualDirectories = Enumerable.Repeat(normalizedPath, fileKeys.Length).ToArray();
-            files.AddRange(this.BuildFileEntries(mount, virtualDirectories, fileKeys));
-          }
-
-        }
-
-      }
-      else if (!mountTree.IsVirtualDirectory(normalizedPath)) {
-        throw new DirectoryNotFoundException("The directory '" + normalizedPath + "' does not exist.");
       }
 
       List<AfsExplorerEntry> result = new List<AfsExplorerEntry>();
@@ -320,6 +315,49 @@ namespace System.IO.Abstraction.Explorer {
       result.AddRange(files.OrderBy((AfsExplorerEntry e) => e.Name, StringComparer.OrdinalIgnoreCase));
 
       return result.ToArray();
+    }
+
+    private AfsExplorerEntry BuildDirectoryEntry(AfsAggregationPipe repository, string directoryPath, bool quick) {
+
+      AfsAggregationMountpoint mountPoint = this.FindMountPointByPath(repository, directoryPath);
+
+      AfsExplorerEntry entry = new AfsExplorerEntry();
+      entry.Name = AfsPathUtil.GetName(directoryPath);
+      entry.Path = directoryPath;
+      entry.IsDirectory = true;
+      entry.IsMountPoint = (mountPoint != null);
+      entry.IsVirtual = (mountPoint == null && repository.IsVirtualDirectory(directoryPath));
+
+      IAfsRepository iconRepository = null;
+
+      if (mountPoint != null) {
+        entry.IsReadOnly = mountPoint.IsReadOnly;
+        if (!quick) {
+          iconRepository = this.GetRepositoryForIcons(repository, mountPoint);
+        }
+      }
+      else if (entry.IsVirtual) {
+        entry.IsReadOnly = true;
+      }
+      else {
+
+        AfsAggregationMountpoint owningMountPoint;
+        string relativePath;
+        if (repository.TryResolveMountPoint(directoryPath, out owningMountPoint, out relativePath)) {
+          entry.IsReadOnly = owningMountPoint.IsReadOnly;
+        }
+        iconRepository = repository;
+
+      }
+
+      if (quick) {
+        entry.DetailsPending = true;
+      }
+      else {
+        entry.IconKey = this.GetIconKey(entry, iconRepository, directoryPath);
+      }
+
+      return entry;
     }
 
     /// <summary>
@@ -391,14 +429,15 @@ namespace System.IO.Abstraction.Explorer {
       try {
 
         AfsPathUtil.ValidateName(name);
+        AfsAggregationPipe repository = this.Repository;
         string newPath = AfsPathUtil.Combine(parentPath, name);
-        AfsResolvedLocation location = this.ResolveWritable(newPath);
+        AfsResolvedLocation location = this.ResolveWritable(repository, newPath);
 
-        if (this.DirectoryExists(location) || this.FileExists(location)) {
+        if (this.DirectoryExists(repository, location) || this.FileExists(repository, location)) {
           throw new IOException("An item named '" + name + "' already exists.");
         }
 
-        if (!location.Mount.Repository.TryAddToValueRange(AfsWellknownAttributeNames.Directory, location.RelativePath)) {
+        if (!repository.TryAddToValueRange(AfsWellknownAttributeNames.Directory, location.VirtualPath)) {
           throw new IOException("The repository does not support creating directories.");
         }
 
@@ -425,7 +464,7 @@ namespace System.IO.Abstraction.Explorer {
         string sourcePath = AfsPathUtil.Normalize(path);
         string targetPath = AfsPathUtil.Combine(AfsPathUtil.GetParent(sourcePath), newName);
 
-        this.TransferItem(sourcePath, targetPath, true);
+        this.TransferItem(this.Repository, sourcePath, targetPath, true);
         result.AddSuccess(targetPath);
 
       }
@@ -455,6 +494,7 @@ namespace System.IO.Abstraction.Explorer {
     private AfsExplorerOperationResult TransferItems(string[] sourcePaths, string targetDirectory, bool move) {
 
       AfsExplorerOperationResultBuilder result = new AfsExplorerOperationResultBuilder();
+      AfsAggregationPipe repository = this.Repository;
       string normalizedTargetDirectory = AfsPathUtil.Normalize(targetDirectory);
 
       if (sourcePaths == null) {
@@ -476,13 +516,13 @@ namespace System.IO.Abstraction.Explorer {
 
           // copying into the same directory -> create 'name - Copy.ext'
           if (!move && string.Equals(targetPath, normalizedSourcePath, StringComparison.OrdinalIgnoreCase)) {
-            targetPath = this.GetFreeCopyPath(normalizedTargetDirectory, name);
+            targetPath = this.GetFreeCopyPath(repository, normalizedTargetDirectory, name);
           }
           else if (move && string.Equals(targetPath, normalizedSourcePath, StringComparison.OrdinalIgnoreCase)) {
             continue;
           }
 
-          this.TransferItem(normalizedSourcePath, targetPath, move);
+          this.TransferItem(repository, normalizedSourcePath, targetPath, move);
           result.AddSuccess(targetPath);
 
         }
@@ -501,6 +541,7 @@ namespace System.IO.Abstraction.Explorer {
     public AfsExplorerOperationResult Delete(string[] paths) {
 
       AfsExplorerOperationResultBuilder result = new AfsExplorerOperationResultBuilder();
+      AfsAggregationPipe repository = this.Repository;
 
       if (paths == null) {
         paths = new string[0];
@@ -510,17 +551,17 @@ namespace System.IO.Abstraction.Explorer {
 
         try {
 
-          AfsResolvedLocation location = this.ResolveWritable(path);
+          AfsResolvedLocation location = this.ResolveWritable(repository, path);
 
           if (location.RelativePath == "/") {
             throw new InvalidOperationException("The root of a mount cannot be deleted (remove the mount instead).");
           }
 
-          if (this.FileExists(location)) {
-            this.DeleteFile(location.Mount, location.RelativePath);
+          if (this.FileExists(repository, location)) {
+            this.DeleteFile(repository, location.VirtualPath);
           }
-          else if (this.DirectoryExists(location)) {
-            this.DeleteDirectoryRecursive(location.Mount, location.RelativePath);
+          else if (this.DirectoryExists(repository, location)) {
+            this.DeleteDirectoryRecursive(repository, location.MountPoint, location.VirtualPath);
           }
           else {
             throw new FileNotFoundException("The item does not exist.");
@@ -709,28 +750,30 @@ namespace System.IO.Abstraction.Explorer {
         return new AfsShellItem[0];
       }
 
+      AfsAggregationPipe repository = this.Repository;
       List<AfsShellItem> items = new List<AfsShellItem>();
 
       foreach (string path in paths) {
 
-        AfsResolvedLocation location = this.Resolve(path);
+        AfsResolvedLocation location = this.Resolve(repository, path);
 
         AfsShellItem item = new AfsShellItem();
         item.VirtualPath = location.VirtualPath;
         item.Name = AfsPathUtil.GetName(location.VirtualPath);
 
-        if (location.Mount == null) {
+        if (location.MountPoint == null) {
           item.IsDirectory = true;
         }
         else {
 
-          item.Repository = location.Mount.Repository;
-          item.FileKey = location.RelativePath;
-          item.IsDirectory = !this.FileExists(location);
+          this.EnsureAvailable(location.MountPoint);
 
-          IAfsLocalPathResolver resolver = item.Repository as IAfsLocalPathResolver;
+          item.Repository = repository;
+          item.FileKey = location.VirtualPath;
+          item.IsDirectory = !this.FileExists(repository, location);
+
           string localPath;
-          if (resolver != null && resolver.TryResolveLocalPath(location.RelativePath, out localPath)) {
+          if (repository.TryResolveLocalPath(location.VirtualPath, out localPath)) {
             item.LocalPath = localPath;
           }
 
@@ -744,22 +787,22 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// Returns the repository of a mount (only if the shell provider needs local paths and the mount is available).
+    /// Returns the aggregated repository for resolving icons of a mount-point (only if the shell provider
+    /// needs local paths and the mount-point is available - otherwise the creation of the source is avoided).
     /// </summary>
-    private IAfsRepository GetRepositoryForIcons(AfsMount mount) {
+    private IAfsRepository GetRepositoryForIcons(AfsAggregationPipe repository, AfsAggregationMountpoint mountPoint) {
 
-      if (mount == null || !_ShellProvider.RequiresLocalPaths) {
+      if (mountPoint == null || !_ShellProvider.RequiresLocalPaths) {
         return null;
       }
 
-      try {
-        return mount.Repository;
-      }
-      catch (InvalidOperationException) {
+      IAfsRepository sourceRepository;
+      if (!mountPoint.TryGetSourceRepository(out sourceRepository)) {
         // unavailable mount -> the UI will use its generic icon
         return null;
       }
 
+      return repository;
     }
 
     private string GetIconKey(AfsExplorerEntry entry, IAfsRepository repository, string fileKey) {
@@ -795,17 +838,18 @@ namespace System.IO.Abstraction.Explorer {
     #region " Content (used by the HTTP endpoints) "
 
     /// <summary>
-    /// Opens the repository and file key of a file (for downloads).
+    /// Returns the (aggregated) repository and the file key of a file (for downloads).
     /// </summary>
     public void ResolveFile(string path, out IAfsRepository repository, out string fileKey) {
 
-      AfsResolvedLocation location = this.Resolve(path);
-      if (location.Mount == null || !this.FileExists(location)) {
+      AfsAggregationPipe aggregation = this.Repository;
+      AfsResolvedLocation location = this.Resolve(aggregation, path);
+      if (location.MountPoint == null || !this.FileExists(aggregation, location)) {
         throw new FileNotFoundException("The file '" + path + "' does not exist.");
       }
 
-      repository = location.Mount.Repository;
-      fileKey = location.RelativePath;
+      repository = aggregation;
+      fileKey = location.VirtualPath;
     }
 
     /// <summary>
@@ -814,28 +858,28 @@ namespace System.IO.Abstraction.Explorer {
     public string UploadFile(string directoryPath, string fileName, string contentType, Stream content, bool overwrite) {
 
       AfsPathUtil.ValidateName(fileName);
+      AfsAggregationPipe repository = this.Repository;
       string targetPath = AfsPathUtil.Combine(directoryPath, fileName);
-      AfsResolvedLocation location = this.ResolveWritable(targetPath);
-      IAfsRepository repository = location.Mount.Repository;
+      AfsResolvedLocation location = this.ResolveWritable(repository, targetPath);
 
       if (string.IsNullOrWhiteSpace(contentType)) {
         contentType = AfsMimeTypes.GetMimeTypeByFileName(fileName);
       }
 
       string pushOtp;
-      if (this.FileExists(location)) {
+      if (this.FileExists(repository, location)) {
 
         if (!overwrite) {
           throw new IOException("The file '" + fileName + "' already exists.");
         }
-        if (!repository.TryBeginOverwriteFile(location.RelativePath, contentType, out pushOtp)) {
+        if (!repository.TryBeginOverwriteFile(location.VirtualPath, contentType, out pushOtp)) {
           throw new IOException("The file '" + fileName + "' could not be overwritten.");
         }
 
       }
       else {
 
-        Dictionary<string, string> attributes = this.BuildCreationAttributes(location.Mount, location.RelativePath);
+        Dictionary<string, string> attributes = this.BuildCreationAttributes(location.VirtualPath);
         string intendedFileKey;
         if (!repository.TryBeginCreateNewFile(attributes, contentType, out pushOtp, out intendedFileKey)) {
           throw new IOException("The file '" + fileName + "' could not be created.");
@@ -852,93 +896,124 @@ namespace System.IO.Abstraction.Explorer {
 
     #region " Internal Helpers "
 
+    /// <summary>
+    /// Resolves a virtual path against the aggregated repository of the current profile.
+    /// </summary>
     internal AfsResolvedLocation Resolve(string path) {
 
-      string normalizedPath = AfsPathUtil.Normalize(path);
-      AfsMountTree mountTree = this.MountTree;
+      return this.Resolve(this.Repository, path);
+    }
 
-      AfsMount mount;
+    private AfsResolvedLocation Resolve(AfsAggregationPipe repository, string path) {
+
+      string normalizedPath = AfsPathUtil.Normalize(path);
+
+      AfsAggregationMountpoint mountPoint;
       string relativePath;
-      if (mountTree.TryResolve(normalizedPath, out mount, out relativePath)) {
-        return new AfsResolvedLocation(normalizedPath, mount, relativePath);
+      if (repository.TryResolveMountPoint(normalizedPath, out mountPoint, out relativePath)) {
+        return new AfsResolvedLocation(normalizedPath, mountPoint, relativePath);
       }
 
-      if (mountTree.IsVirtualDirectory(normalizedPath)) {
+      if (repository.IsVirtualDirectory(normalizedPath)) {
         return new AfsResolvedLocation(normalizedPath, null, null);
       }
 
       throw new FileNotFoundException("The path '" + normalizedPath + "' does not exist.");
     }
 
-    private AfsResolvedLocation ResolveWritable(string path) {
+    private AfsResolvedLocation ResolveWritable(AfsAggregationPipe repository, string path) {
 
       string normalizedPath = AfsPathUtil.Normalize(path);
-      AfsMount mount;
+      AfsAggregationMountpoint mountPoint;
       string relativePath;
 
-      if (!this.MountTree.TryResolve(normalizedPath, out mount, out relativePath)) {
+      if (!repository.TryResolveMountPoint(normalizedPath, out mountPoint, out relativePath)) {
         throw new InvalidOperationException("The location '" + normalizedPath + "' is virtual (not part of any mounted repository).");
       }
-      if (mount.IsReadOnly) {
-        throw new UnauthorizedAccessException("The mount '" + mount.MountPath + "' is read-only.");
+      if (mountPoint.IsReadOnly) {
+        throw new UnauthorizedAccessException("The mount '" + mountPoint.MountPoint + "' is read-only.");
       }
 
-      return new AfsResolvedLocation(normalizedPath, mount, relativePath);
+      this.EnsureAvailable(mountPoint);
+
+      return new AfsResolvedLocation(normalizedPath, mountPoint, relativePath);
     }
 
-    private bool IsHierarchical(AfsMount mount) {
+    /// <summary>
+    /// Throws an InvalidOperationException, if the source repository of the mount-point could not be created.
+    /// </summary>
+    private void EnsureAvailable(AfsAggregationMountpoint mountPoint) {
 
-      AfsAttributeDescriptor[] descriptors = mount.Repository.GetAvailableAttributes();
-      if (descriptors == null) {
-        return false;
-      }
-
-      return descriptors.Any((AfsAttributeDescriptor d) => d.AttributeName == AfsWellknownAttributeNames.Directory);
+      IAfsRepository sourceRepository = mountPoint.SourceRepository;
     }
 
-    private string[] GetSubDirectoryKeys(AfsMount mount, string relativeDirectory) {
+    /// <summary>
+    /// Returns the mount-point, which is mounted exactly at the given path (or null).
+    /// </summary>
+    private AfsAggregationMountpoint FindMountPointByPath(AfsAggregationPipe repository, string path) {
 
-      if (!this.IsHierarchical(mount)) {
-        return new string[0];
-      }
+      return repository.MountPoints.FirstOrDefault(
+        (AfsAggregationMountpoint m) => string.Equals(m.MountPoint, path, StringComparison.OrdinalIgnoreCase)
+      );
+
+    }
+
+    /// <summary>
+    /// Returns the (aggregated) paths of the direct sub directories (incl. virtual directories and mount-points).
+    /// </summary>
+    private string[] GetSubDirectoryPaths(AfsAggregationPipe repository, string directoryPath) {
 
       string filter;
-      if (relativeDirectory == "/") {
+      if (directoryPath == "/") {
         filter = "/*";
       }
       else {
-        filter = relativeDirectory + "/*";
+        filter = directoryPath + "/*";
       }
 
       bool isReadOnly;
-      string[] keys = mount.Repository.GetValueRange(AfsWellknownAttributeNames.Directory, filter, out isReadOnly);
-      if (keys == null) {
+      string[] paths = repository.GetValueRange(AfsWellknownAttributeNames.Directory, filter, out isReadOnly);
+      if (paths == null) {
         return new string[0];
       }
 
-      return keys.Where(
-        (string k) => string.Equals(AfsPathUtil.GetParent(k), relativeDirectory, StringComparison.OrdinalIgnoreCase)
+      return paths.Where(
+        (string p) => string.Equals(AfsPathUtil.GetParent(p), directoryPath, StringComparison.OrdinalIgnoreCase)
       ).ToArray();
     }
 
-    private string[] GetFileKeys(AfsMount mount, string relativeDirectory) {
+    /// <summary>
+    /// Returns the sub directories, which are owned by the given mount-point (nested mount-points and
+    /// virtual directories are excluded, so that recursive operations never leave the mount-point).
+    /// </summary>
+    private string[] GetOwnedSubDirectoryPaths(AfsAggregationPipe repository, AfsAggregationMountpoint mountPoint, string directoryPath) {
 
-      IAfsRepository repository = mount.Repository;
+      return this.GetSubDirectoryPaths(repository, directoryPath).Where((string p) => {
 
-      if (!this.IsHierarchical(mount)) {
-
-        // flat repositories: all files are shown within the root of the mount
-        if (relativeDirectory != "/") {
-          return new string[0];
+        if (repository.IsVirtualDirectory(p)) {
+          return false;
         }
 
-        return repository.ListAllFiles(mount.KeyAttributeName, int.MaxValue, 0) ?? new string[0];
-      }
+        AfsAggregationMountpoint owner;
+        string relativePath;
+        if (!repository.TryResolveMountPoint(p, out owner, out relativePath)) {
+          return false;
+        }
+
+        return (ReferenceEquals(owner, mountPoint) && relativePath != "/");
+      }).ToArray();
+
+    }
+
+    /// <summary>
+    /// Returns the (aggregated) keys of the files, which are located directly within the given directory.
+    /// </summary>
+    private string[] GetFileKeys(AfsAggregationPipe repository, string directoryPath) {
 
       Dictionary<string, string> filter = new Dictionary<string, string>();
-      filter[AfsWellknownAttributeNames.Directory] = relativeDirectory;
+      filter[AfsWellknownAttributeNames.Directory] = directoryPath;
 
-      string[] keys = repository.SearchFilesByAttribute(filter, AfsWellknownAttributeNames.FileName, int.MaxValue, 0);
+      string[] keys = repository.SearchFilesByAttribute(filter, AfsWellknownAttributeNames.FileFullName, int.MaxValue, 0);
       if (keys == null) {
         return new string[0];
       }
@@ -949,7 +1024,7 @@ namespace System.IO.Abstraction.Explorer {
     /// <summary>
     /// Builds file entries containing only name based information (no size, timestamps or native icons).
     /// </summary>
-    private AfsExplorerEntry[] BuildQuickFileEntries(AfsMount mount, string virtualDirectory, string[] fileKeys) {
+    private AfsExplorerEntry[] BuildQuickFileEntries(AfsAggregationPipe repository, AfsAggregationMountpoint mountPoint, string virtualDirectory, string[] fileKeys) {
 
       if (fileKeys.Length == 0) {
         return new AfsExplorerEntry[0];
@@ -957,7 +1032,7 @@ namespace System.IO.Abstraction.Explorer {
 
       string[] names = new string[fileKeys.Length];
 
-      if (mount.KeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
+      if (mountPoint.SourceKeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
 
         // the key already contains the name -> no repository roundtrip required
         for (int i = 0; i < fileKeys.Length; i++) {
@@ -968,7 +1043,7 @@ namespace System.IO.Abstraction.Explorer {
       else {
 
         string[] attributeNames = new string[] { AfsWellknownAttributeNames.FileName };
-        Dictionary<string, string>[] attributeSets = mount.Repository.LoadFileAttributes(fileKeys, attributeNames);
+        Dictionary<string, string>[] attributeSets = repository.LoadFileAttributes(fileKeys, attributeNames);
 
         for (int i = 0; i < fileKeys.Length; i++) {
 
@@ -993,7 +1068,7 @@ namespace System.IO.Abstraction.Explorer {
         entry.Name = names[i];
         entry.Path = AfsPathUtil.Combine(virtualDirectory, names[i]);
         entry.IsDirectory = false;
-        entry.IsReadOnly = mount.IsReadOnly;
+        entry.IsReadOnly = mountPoint.IsReadOnly;
         entry.MimeType = AfsMimeTypes.GetMimeTypeByFileName(names[i]);
         entry.DetailsPending = true;
         entries[i] = entry;
@@ -1003,21 +1078,22 @@ namespace System.IO.Abstraction.Explorer {
       return entries;
     }
 
-    private AfsExplorerEntry[] BuildFileEntries(AfsMount mount, string[] virtualDirectories, string[] fileKeys) {
+    private AfsExplorerEntry[] BuildFileEntries(AfsAggregationPipe repository, AfsAggregationMountpoint mountPoint, string[] virtualDirectories, string[] fileKeys) {
 
       if (fileKeys.Length == 0) {
         return new AfsExplorerEntry[0];
       }
 
+      this.EnsureAvailable(mountPoint);
+
       string[] attributeNames = new string[] {
-        mount.KeyAttributeName,
         AfsWellknownAttributeNames.FileName,
         AfsWellknownAttributeNames.FileSizeBytes,
         AfsWellknownAttributeNames.TimeOfLastWrite,
         AfsWellknownAttributeNames.MimeType
       };
 
-      Dictionary<string, string>[] attributeSets = mount.Repository.LoadFileAttributes(fileKeys, attributeNames.Distinct().ToArray());
+      Dictionary<string, string>[] attributeSets = repository.LoadFileAttributes(fileKeys, attributeNames);
       List<AfsExplorerEntry> entries = new List<AfsExplorerEntry>();
 
       for (int i = 0; i < fileKeys.Length; i++) {
@@ -1036,7 +1112,7 @@ namespace System.IO.Abstraction.Explorer {
         entry.Name = name;
         entry.Path = AfsPathUtil.Combine(virtualDirectories[i], name);
         entry.IsDirectory = false;
-        entry.IsReadOnly = mount.IsReadOnly;
+        entry.IsReadOnly = mountPoint.IsReadOnly;
         entry.TimeOfLastWrite = this.GetAttribute(attributes, AfsWellknownAttributeNames.TimeOfLastWrite);
         entry.MimeType = this.GetAttribute(attributes, AfsWellknownAttributeNames.MimeType);
 
@@ -1049,7 +1125,7 @@ namespace System.IO.Abstraction.Explorer {
           entry.SizeBytes = sizeBytes;
         }
 
-        entry.IconKey = this.GetIconKey(entry, mount.Repository, fileKeys[i]);
+        entry.IconKey = this.GetIconKey(entry, repository, fileKeys[i]);
         entries.Add(entry);
 
       }
@@ -1067,46 +1143,43 @@ namespace System.IO.Abstraction.Explorer {
       return string.Empty;
     }
 
-    private bool FileExists(AfsResolvedLocation location) {
+    private bool FileExists(AfsAggregationPipe repository, AfsResolvedLocation location) {
 
-      if (location.Mount == null || location.RelativePath == "/") {
+      if (location.MountPoint == null || location.RelativePath == "/") {
         return false;
       }
 
-      return location.Mount.Repository.CheckFileExists(location.RelativePath);
+      return repository.CheckFileExists(location.VirtualPath);
     }
 
-    private bool DirectoryExists(AfsResolvedLocation location) {
+    private bool DirectoryExists(AfsAggregationPipe repository, AfsResolvedLocation location) {
 
-      if (location.Mount == null) {
+      if (location.MountPoint == null || location.RelativePath == "/") {
         return true;
       }
-      if (location.RelativePath == "/") {
+      if (repository.IsVirtualDirectory(location.VirtualPath)) {
         return true;
       }
-      if (!this.IsHierarchical(location.Mount)) {
+      if (!location.MountPoint.IsHierarchical) {
         return false;
       }
 
-      string[] siblings = this.GetSubDirectoryKeys(location.Mount, AfsPathUtil.GetParent(location.RelativePath));
+      string[] siblings = this.GetSubDirectoryPaths(repository, AfsPathUtil.GetParent(location.VirtualPath));
 
-      return siblings.Any((string k) => string.Equals(k, location.RelativePath, StringComparison.OrdinalIgnoreCase));
+      return siblings.Any((string p) => string.Equals(p, location.VirtualPath, StringComparison.OrdinalIgnoreCase));
     }
 
-    private Dictionary<string, string> BuildCreationAttributes(AfsMount mount, string relativeFilePath) {
+    private Dictionary<string, string> BuildCreationAttributes(string virtualFilePath) {
 
       Dictionary<string, string> attributes = new Dictionary<string, string>();
-      attributes[AfsWellknownAttributeNames.Directory] = AfsPathUtil.GetParent(relativeFilePath);
-      attributes[AfsWellknownAttributeNames.FileName] = AfsPathUtil.GetName(relativeFilePath);
-
-      if (mount.KeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
-        attributes[AfsWellknownAttributeNames.FileFullName] = relativeFilePath;
-      }
+      attributes[AfsWellknownAttributeNames.FileFullName] = virtualFilePath;
+      attributes[AfsWellknownAttributeNames.Directory] = AfsPathUtil.GetParent(virtualFilePath);
+      attributes[AfsWellknownAttributeNames.FileName] = AfsPathUtil.GetName(virtualFilePath);
 
       return attributes;
     }
 
-    private string GetFreeCopyPath(string directoryPath, string name) {
+    private string GetFreeCopyPath(AfsAggregationPipe repository, string directoryPath, string name) {
 
       string extension = Path.GetExtension(name);
       string baseName = Path.GetFileNameWithoutExtension(name);
@@ -1119,12 +1192,12 @@ namespace System.IO.Abstraction.Explorer {
         }
 
         string candidatePath = AfsPathUtil.Combine(directoryPath, baseName + suffix + extension);
-        AfsResolvedLocation candidate = this.Resolve(directoryPath);
-        AfsResolvedLocation candidateLocation = new AfsResolvedLocation(
-          candidatePath, candidate.Mount, AfsPathUtil.Combine(candidate.RelativePath ?? "/", baseName + suffix + extension)
-        );
+        AfsResolvedLocation candidate = this.Resolve(repository, candidatePath);
 
-        if (candidate.Mount == null || (!this.FileExists(candidateLocation) && !this.DirectoryExists(candidateLocation))) {
+        if (candidate.MountPoint == null) {
+          return candidatePath;
+        }
+        if (!this.FileExists(repository, candidate) && !this.DirectoryExists(repository, candidate)) {
           return candidatePath;
         }
 
@@ -1136,35 +1209,36 @@ namespace System.IO.Abstraction.Explorer {
     /// <summary>
     /// Moves or copies a single file or directory to the given target path.
     /// </summary>
-    private void TransferItem(string sourcePath, string targetPath, bool move) {
+    private void TransferItem(AfsAggregationPipe repository, string sourcePath, string targetPath, bool move) {
 
       AfsResolvedLocation source;
       if (move) {
-        source = this.ResolveWritable(sourcePath);
+        source = this.ResolveWritable(repository, sourcePath);
         if (source.RelativePath == "/") {
           throw new InvalidOperationException("The root of a mount cannot be moved or renamed (edit the mount configuration instead).");
         }
       }
       else {
-        source = this.Resolve(sourcePath);
-        if (source.Mount == null) {
+        source = this.Resolve(repository, sourcePath);
+        if (source.MountPoint == null) {
           throw new InvalidOperationException("Virtual directories cannot be copied.");
         }
+        this.EnsureAvailable(source.MountPoint);
       }
 
-      AfsResolvedLocation target = this.ResolveWritable(targetPath);
+      AfsResolvedLocation target = this.ResolveWritable(repository, targetPath);
 
-      bool targetExists = this.FileExists(target) || this.DirectoryExists(target);
+      bool targetExists = this.FileExists(repository, target) || this.DirectoryExists(repository, target);
       bool isCaseOnlyRename = string.Equals(source.VirtualPath, target.VirtualPath, StringComparison.OrdinalIgnoreCase);
       if (targetExists && !isCaseOnlyRename) {
         throw new IOException("An item named '" + AfsPathUtil.GetName(targetPath) + "' already exists in the target directory.");
       }
 
-      if (this.FileExists(source)) {
-        this.TransferFile(source.Mount, source.RelativePath, target.Mount, target.RelativePath, move);
+      if (this.FileExists(repository, source)) {
+        this.TransferFile(repository, source.MountPoint, source.VirtualPath, target.MountPoint, target.VirtualPath, move);
       }
-      else if (this.DirectoryExists(source)) {
-        this.TransferDirectory(source.Mount, source.RelativePath, target.Mount, target.RelativePath, move);
+      else if (this.DirectoryExists(repository, source)) {
+        this.TransferDirectory(repository, source.MountPoint, source.VirtualPath, target.VirtualPath, move);
       }
       else {
         throw new FileNotFoundException("The item '" + sourcePath + "' does not exist.");
@@ -1172,88 +1246,96 @@ namespace System.IO.Abstraction.Explorer {
 
     }
 
-    private void TransferFile(AfsMount sourceMount, string sourceKey, AfsMount targetMount, string targetKey, bool move) {
+    private void TransferFile(
+      AfsAggregationPipe repository,
+      AfsAggregationMountpoint sourceMountPoint, string sourceKey,
+      AfsAggregationMountpoint targetMountPoint, string targetKey,
+      bool move
+    ) {
 
-      bool sameMount = object.ReferenceEquals(sourceMount, targetMount);
+      bool sameMountPoint = ReferenceEquals(sourceMountPoint, targetMountPoint);
 
-      if (move && sameMount && sourceMount.KeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
+      if (move && sameMountPoint && sourceMountPoint.SourceKeyAttributeName == AfsWellknownAttributeNames.FileFullName) {
 
-        if (!sourceMount.Repository.UpdateKey(sourceKey, targetKey)) {
+        if (!repository.UpdateKey(sourceKey, targetKey)) {
           throw new IOException("The file could not be moved.");
         }
         return;
 
       }
 
-      if (move && sameMount) {
+      if (move && sameMountPoint) {
 
         Dictionary<string, string> changes = new Dictionary<string, string>();
-        changes[sourceMount.KeyAttributeName] = sourceKey;
+        changes[AfsWellknownAttributeNames.FileFullName] = sourceKey;
         changes[AfsWellknownAttributeNames.Directory] = AfsPathUtil.GetParent(targetKey);
         changes[AfsWellknownAttributeNames.FileName] = AfsPathUtil.GetName(targetKey);
 
-        if (sourceMount.Repository.UpdateAttributes(changes) == null) {
+        if (repository.UpdateAttributes(changes) == null) {
           throw new IOException("The file could not be moved.");
         }
         return;
 
       }
 
-      Dictionary<string, string> creationAttributes = this.BuildCreationAttributes(targetMount, targetKey);
-      AfsContentTransfer.CopyFile(sourceMount.Repository, sourceKey, targetMount.Repository, creationAttributes);
+      // different mount-points -> the content is copied through the aggregation
+      AfsContentTransfer.CopyFile(repository, sourceKey, repository, this.BuildCreationAttributes(targetKey));
 
       if (move) {
-        this.DeleteFile(sourceMount, sourceKey);
+        this.DeleteFile(repository, sourceKey);
       }
 
     }
 
-    private void TransferDirectory(AfsMount sourceMount, string sourceDirectory, AfsMount targetMount, string targetDirectory, bool move) {
+    private void TransferDirectory(AfsAggregationPipe repository, AfsAggregationMountpoint sourceMountPoint, string sourceDirectory, string targetDirectory, bool move) {
 
-      if (!targetMount.Repository.TryAddToValueRange(AfsWellknownAttributeNames.Directory, targetDirectory)) {
+      if (!repository.TryAddToValueRange(AfsWellknownAttributeNames.Directory, targetDirectory)) {
         throw new IOException("The directory '" + targetDirectory + "' could not be created.");
       }
 
-      foreach (string fileKey in this.GetFileKeys(sourceMount, sourceDirectory)) {
+      AfsResolvedLocation targetLocation = this.Resolve(repository, targetDirectory);
+
+      foreach (string fileKey in this.GetFileKeys(repository, sourceDirectory)) {
 
         string fileName = AfsPathUtil.GetNameUnchecked(fileKey);
-        this.TransferFile(sourceMount, fileKey, targetMount, AfsPathUtil.Combine(targetDirectory, fileName), move);
+        string targetKey = AfsPathUtil.Combine(targetDirectory, fileName);
+        this.TransferFile(repository, sourceMountPoint, fileKey, targetLocation.MountPoint, targetKey, move);
 
       }
 
-      foreach (string subDirectoryKey in this.GetSubDirectoryKeys(sourceMount, sourceDirectory)) {
+      foreach (string subDirectoryPath in this.GetOwnedSubDirectoryPaths(repository, sourceMountPoint, sourceDirectory)) {
 
-        string subDirectoryName = AfsPathUtil.GetName(subDirectoryKey);
-        this.TransferDirectory(sourceMount, subDirectoryKey, targetMount, AfsPathUtil.Combine(targetDirectory, subDirectoryName), move);
+        string subDirectoryName = AfsPathUtil.GetName(subDirectoryPath);
+        this.TransferDirectory(repository, sourceMountPoint, subDirectoryPath, AfsPathUtil.Combine(targetDirectory, subDirectoryName), move);
 
       }
 
       if (move) {
-        sourceMount.Repository.TryRemoveFromValueRange(AfsWellknownAttributeNames.Directory, sourceDirectory);
+        repository.TryRemoveFromValueRange(AfsWellknownAttributeNames.Directory, sourceDirectory);
       }
 
     }
 
-    private void DeleteFile(AfsMount mount, string fileKey) {
+    private void DeleteFile(AfsAggregationPipe repository, string fileKey) {
 
-      if (!mount.Repository.TryDeleteFile(fileKey)) {
+      if (!repository.TryDeleteFile(fileKey)) {
         throw new IOException("The file '" + fileKey + "' could not be deleted.");
       }
 
     }
 
-    private void DeleteDirectoryRecursive(AfsMount mount, string directoryKey) {
+    private void DeleteDirectoryRecursive(AfsAggregationPipe repository, AfsAggregationMountpoint mountPoint, string directoryPath) {
 
-      foreach (string fileKey in this.GetFileKeys(mount, directoryKey)) {
-        this.DeleteFile(mount, fileKey);
+      foreach (string fileKey in this.GetFileKeys(repository, directoryPath)) {
+        this.DeleteFile(repository, fileKey);
       }
 
-      foreach (string subDirectoryKey in this.GetSubDirectoryKeys(mount, directoryKey)) {
-        this.DeleteDirectoryRecursive(mount, subDirectoryKey);
+      foreach (string subDirectoryPath in this.GetOwnedSubDirectoryPaths(repository, mountPoint, directoryPath)) {
+        this.DeleteDirectoryRecursive(repository, mountPoint, subDirectoryPath);
       }
 
-      if (!mount.Repository.TryRemoveFromValueRange(AfsWellknownAttributeNames.Directory, directoryKey)) {
-        throw new IOException("The directory '" + directoryKey + "' could not be deleted.");
+      if (!repository.TryRemoveFromValueRange(AfsWellknownAttributeNames.Directory, directoryPath)) {
+        throw new IOException("The directory '" + directoryPath + "' could not be deleted.");
       }
 
     }

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
@@ -11,5 +11,12 @@
   <ItemGroup>
     <Compile Include="..\AbstractFileSystem.OneDriveConnector\AfsOneDriveConnector.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)AfsExtensions.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)AfsGraphHttpClient.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)AfsMicrosoftIdentityClient.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)AfsOneDriveAccessTokenSources.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)AfsOneDriveConnector.new.txt" />
+    <Content Include="$(MSBuildThisFileDirectory)NewConnector.cs.txt" />
   </ItemGroup>
 </Project>

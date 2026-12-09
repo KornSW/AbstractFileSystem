@@ -1495,20 +1495,13 @@
     openDialog('Some operations failed', list, [{ label: 'OK', value: true, className: 'primary' }]);
   }
 
-  function showMountsDialog() {
-    Promise.all([api.providerTypes(), api.mountPoints()]).then(function (results) {
-      var providerTypes = results[0] || [];
-      var mountPoints = (results[1] || []).map(function (m) {
-        return { mountPath: m.mountPath, providerType: m.providerType, isReadOnly: !!m.isReadOnly, settings: Object.assign({}, m.settings || {}) };
-      });
-
+  // edits the given (mutable) array of mount points in place
+  function buildMountEditor(providerTypes, mountPoints) {
       var container = el('div');
       var table = el('table', 'mounts');
       container.appendChild(table);
-      var errorLine = el('div', 'error-list');
       var addButton = el('button', null, '+ Add mount');
       container.appendChild(addButton);
-      container.appendChild(errorLine);
 
       function providerOf(type) {
         return providerTypes.filter(function (p) { return p.providerType === type; })[0];
@@ -1579,27 +1572,381 @@
 
       render();
 
-      var saving = false;
-      openDialog('Mounts (profile: ' + (state.hostInfo ? state.hostInfo.profileId : '') + ')', container, [
-        { label: 'Cancel', value: false },
-        {
-          label: 'Save', value: true, className: 'primary',
-          validate: function () {
-            if (saving) { return false; }
-            saving = true;
-            errorLine.textContent = '';
-            api.saveMountPoints(mountPoints).then(function (error) {
-              saving = false;
-              if (error) { errorLine.textContent = error; return; }
-              $('dialogHost').classList.add('hidden');
-              setStatus('Mounts saved');
-              buildTree().then(function () { navigate('/'); });
-            }).catch(function (err) { saving = false; errorLine.textContent = err.message; });
-            return false;
+      return container;
+  }
+
+
+  // ------------------------------------------------------------------ mounts & administration (one dialog with tabs)
+
+  // UJMW client for the administration methods: either this host ('api/repository', shares its route with
+  // the IAfsRepository) or a 'ujmw' mount of the current profile (forwarded by this host incl. its authorization header)
+  function adminClient(mountPath) {
+    return function (method, args) {
+      var url = 'api/repository/' + method;
+      if (mountPath) {
+        url = 'mount-admin/' + method + '?mountPath=' + encodeURIComponent(mountPath);
+      }
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(args || {})
+      }).then(function (response) {
+        return response.text().then(function (t) {
+          if (!response.ok) { throw new Error('HTTP ' + response.status + (t ? ': ' + t : '')); }
+          var wrapper = t ? JSON.parse(t) : {};
+          var fault = wrapper.fault !== undefined ? wrapper.fault : wrapper.Fault;
+          if (fault) { throw new Error(fault); }
+          var ret = wrapper['return'] !== undefined ? wrapper['return'] : wrapper.Return;
+          return normalizeKeys(ret, false);
+        });
+      });
+    };
+  }
+
+  // resolves with { name } if the administration is accessible, otherwise with { error } (never rejects)
+  function probeAdministration(admin) {
+    return admin('GetBackendDisplayName', {}).then(function (name) {
+      return { name: name || '?', error: null };
+    }).catch(function (err) {
+      return { name: null, error: describeProbeError(err) };
+    });
+  }
+
+  // translates the typical failures into a hint for the user
+  function describeProbeError(err) {
+    var message = (err && err.message) || String(err);
+    var hint = '';
+    if (message.indexOf('HTTP 401') === 0) {
+      hint = 'token missing/invalid (check the AuthorizationHeader "Bearer <jwt>" and the JwtValidationKey of the remote host)';
+    } else if (message.indexOf('HTTP 403') === 0) {
+      hint = 'token valid, but the required scope (e.g. API:AfsAdministration) is missing';
+    } else if (message.indexOf('HTTP 404') === 0) {
+      hint = 'administration not published by the remote host (disabled or no token validation configured) or the Url does not point to ".../api/repository"';
+    } else if (message.indexOf('HTTP 502') === 0 || message.indexOf('HTTP 504') === 0) {
+      hint = 'remote host not reachable';
+    }
+    if (message.length > 300) { message = message.substring(0, 300) + '\u2026'; }
+    return hint ? message + ' \u2192 ' + hint : message;
+  }
+
+  function labeledInput(grid, label, value, placeholder, type) {
+    grid.appendChild(el('label', null, label));
+    var input = el('input');
+    if (type) { input.type = type; }
+    input.value = value || '';
+    input.placeholder = placeholder || '';
+    grid.appendChild(input);
+    return input;
+  }
+
+  function copyMountPoints(source) {
+    return (source || []).map(function (m) {
+      return { mountPath: m.mountPath, providerType: m.providerType, isReadOnly: !!m.isReadOnly, settings: Object.assign({}, m.settings || {}) };
+    });
+  }
+
+  function showMountsDialog() {
+    var cleanups = [];
+    var container = el('div', 'admin');
+    var tabBar = el('div', 'tab-bar');
+    container.appendChild(tabBar);
+    var statusLine = el('div', 'admin-status');
+    container.appendChild(statusLine);
+    var pageHost = el('div', 'tab-pages');
+    container.appendChild(pageHost);
+
+    function addTab(title) {
+      var button = el('button', 'tab', title);
+      var page = el('div', 'tab-page hidden');
+      button.onclick = function () {
+        tabBar.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('active'); });
+        pageHost.querySelectorAll('.tab-page').forEach(function (p) { p.classList.add('hidden'); });
+        button.classList.add('active');
+        page.classList.remove('hidden');
+      };
+      tabBar.appendChild(button);
+      pageHost.appendChild(page);
+      return { button: button, page: page };
+    }
+
+    Promise.all([api.providerTypes(), api.mountPoints()]).then(function (results) {
+      var providerTypes = results[0] || [];
+      var currentMounts = results[1] || [];
+
+      // first tab: always the mounts of the current profile on this host
+      var localTab = addTab('Mounts');
+      localTab.button.click();
+      renderCurrentProfileMounts(localTab.page, providerTypes, currentMounts);
+
+      // transparent outcome of the administration probes (local host and every 'ujmw' mount)
+      var probeSection = el('div', 'admin-section');
+      probeSection.appendChild(el('h4', null, 'Administration access'));
+      var probeList = el('div', 'admin-probes');
+      probeSection.appendChild(probeList);
+      localTab.page.appendChild(probeSection);
+
+      function addProbeLine(label) {
+        var line = el('div', 'admin-probe', label + ': checking\u2026');
+        probeList.appendChild(line);
+        return function (result) {
+          if (result.error) {
+            line.className = 'admin-probe error-list';
+            line.textContent = label + ': no access \u2013 ' + result.error;
+          } else {
+            line.className = 'admin-probe admin-ok';
+            line.textContent = label + ': OK (' + result.name + ')';
           }
-        }
-      ]);
-    }).catch(handleError);
+        };
+      }
+
+      if (state.hostInfo && state.hostInfo.isBackendAdministrationAvailable) {
+        var localAdmin = adminClient(null);
+        var reportLocal = addProbeLine('This host');
+        probeAdministration(localAdmin).then(function (result) {
+          reportLocal(result);
+          if (result.name) { renderProviderSetup(localTab.page, localAdmin, statusLine, cleanups); }
+        });
+      } else {
+        probeList.appendChild(el('div', 'admin-probe admin-hint', 'This host: administration not available'));
+      }
+
+      var ujmwMounts = currentMounts.filter(function (m) { return (m.providerType || '').toLowerCase() === 'ujmw'; });
+      if (ujmwMounts.length === 0) {
+        probeList.appendChild(el('div', 'admin-probe admin-hint', 'No \'ujmw\' mounts configured'));
+      }
+
+      // one additional tab for each 'ujmw' mount, which grants administrative access
+      ujmwMounts.forEach(function (m) {
+        var remoteAdmin = adminClient(m.mountPath);
+        var url = (m.settings && m.settings.Url) || '';
+        var reportRemote = addProbeLine(m.mountPath + ' (' + url + ')');
+        probeAdministration(remoteAdmin).then(function (result) {
+          reportRemote(result);
+          if (!result.name) { return; }
+          var tab = addTab('Mounts (@' + result.name + ')');
+          tab.button.title = m.mountPath + ' \u2192 ' + url;
+          renderProfileMounts(tab.page, remoteAdmin, statusLine);
+          renderProviderSetup(tab.page, remoteAdmin, statusLine, cleanups);
+        });
+      });
+    }).catch(function (err) { statusLine.textContent = 'Error: ' + err.message; });
+
+    openDialog('Mounts', container, [
+      { label: 'Close', value: true, className: 'primary' }
+    ]).then(function () { cleanups.forEach(function (c) { c(); }); });
+  }
+
+  function renderCurrentProfileMounts(host, providerTypes, currentMounts) {
+    var section = el('div', 'admin-section');
+    section.appendChild(el('h4', null, 'Mounts (profile: ' + (state.hostInfo ? state.hostInfo.profileId : '') + ')'));
+    var mountPoints = copyMountPoints(currentMounts);
+    section.appendChild(buildMountEditor(providerTypes, mountPoints));
+    var errorLine = el('div', 'error-list');
+    var save = el('button', 'primary', 'Save mounts');
+    var saving = false;
+    save.onclick = function () {
+      if (saving) { return; }
+      saving = true;
+      errorLine.textContent = '';
+      api.saveMountPoints(mountPoints).then(function (error) {
+        saving = false;
+        if (error) { errorLine.textContent = error; return; }
+        setStatus('Mounts saved');
+        buildTree().then(function () { navigate('/'); });
+      }).catch(function (err) { saving = false; errorLine.textContent = err.message; });
+    };
+    section.appendChild(save);
+    section.appendChild(errorLine);
+    host.appendChild(section);
+  }
+
+  // mounts of any profile of an administrated backend
+  function renderProfileMounts(host, admin, statusLine) {
+    var section = el('div', 'admin-section');
+    section.appendChild(el('h4', null, 'Mounts'));
+    var row = el('div', 'admin-row');
+    row.appendChild(el('span', null, 'Profile: '));
+    var profileInput = el('input');
+    profileInput.value = 'default';
+    profileInput.style.width = '200px';
+    row.appendChild(profileInput);
+    var loadButton = el('button', null, 'Load');
+    row.appendChild(loadButton);
+    section.appendChild(row);
+    var editorHost = el('div');
+    section.appendChild(editorHost);
+    var errorLine = el('div', 'error-list');
+    section.appendChild(errorLine);
+    host.appendChild(section);
+
+    loadButton.onclick = function () {
+      errorLine.textContent = '';
+      editorHost.innerHTML = '';
+      var profileId = profileInput.value;
+      Promise.all([admin('GetProviderTypes', {}), admin('GetMountPoints', { profileId: profileId })]).then(function (results) {
+        var mountPoints = copyMountPoints(results[1]);
+        editorHost.appendChild(buildMountEditor(results[0] || [], mountPoints));
+        var save = el('button', 'primary', 'Save mounts of "' + profileId + '"');
+        save.onclick = function () {
+          errorLine.textContent = '';
+          admin('SaveMountPoints', { profileId: profileId, mountPoints: mountPoints }).then(function (error) {
+            if (error) { errorLine.textContent = error; return; }
+            statusLine.textContent = 'Mounts of profile "' + profileId + '" saved';
+          }).catch(function (err) { errorLine.textContent = err.message; });
+        };
+        editorHost.appendChild(save);
+      }).catch(function (err) { errorLine.textContent = err.message; });
+    };
+    loadButton.click();
+  }
+
+  // provider setup (currently: OneDrive connections) of an administrated backend
+  function renderProviderSetup(host, admin, statusLine, cleanups) {
+    var pollTimer = null;
+    function stopPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
+    cleanups.push(stopPolling);
+
+    var section = el('div', 'admin-section');
+    section.appendChild(el('h4', null, 'Provider setup: OneDrive connections'));
+    var table = el('table', 'mounts');
+    section.appendChild(table);
+    var addButton = el('button', null, '+ Add connection');
+    section.appendChild(addButton);
+    var loginBox = el('div', 'admin-login hidden');
+    section.appendChild(loginBox);
+    var errorLine = el('div', 'error-list');
+    section.appendChild(errorLine);
+    host.appendChild(section);
+
+    function refresh() {
+      admin('GetOneDriveConnections', {}).then(function (connections) {
+        table.innerHTML = '<tr><th>Id</th><th>Mode</th><th>Tenant / Client</th><th>Status</th><th></th></tr>';
+        (connections || []).forEach(function (c) {
+          var tr = document.createElement('tr');
+          tr.appendChild(el('td', null, c.connectionId + (c.displayName && c.displayName !== c.connectionId ? ' (' + c.displayName + ')' : '')));
+          tr.appendChild(el('td', null, c.authMode));
+          tr.appendChild(el('td', null, c.tenantId + ' / ' + c.clientId));
+          var statusCell = el('td', null, c.status + (c.statusMessage ? ': ' + c.statusMessage : ''));
+          statusCell.className = 'status-' + (c.status || '').toLowerCase();
+          tr.appendChild(statusCell);
+          var actions = el('td', 'admin-actions');
+          var edit = el('button', null, 'Edit');
+          edit.onclick = function () { editConnection(c); };
+          actions.appendChild(edit);
+          if (c.authMode !== 'AppOnly') {
+            var login = el('button', 'primary', 'Login\u2026');
+            login.onclick = function () { startLogin(c.connectionId); };
+            actions.appendChild(login);
+          }
+          var test = el('button', null, 'Test');
+          test.onclick = function () {
+            errorLine.textContent = 'Testing\u2026';
+            var selector = c.authMode === 'AppOnly' ? prompt('Drive selector for app-only access (e.g. users/{upn}/drive or sites/{id}/drive):', '') : 'me/drive';
+            if (selector === null) { errorLine.textContent = ''; return; }
+            admin('TestOneDriveConnection', { connectionId: c.connectionId, driveSelector: selector }).then(function (d) {
+              errorLine.textContent = '';
+              statusLine.textContent = 'Test OK: ' + d;
+            }).catch(function (err) { errorLine.textContent = err.message; refresh(); });
+          };
+          actions.appendChild(test);
+          var signOut = el('button', null, 'Sign out');
+          signOut.onclick = function () { admin('SignOutOneDriveConnection', { connectionId: c.connectionId }).then(refresh).catch(function (err) { errorLine.textContent = err.message; }); };
+          if (c.authMode !== 'AppOnly') { actions.appendChild(signOut); }
+          var del = el('button', 'danger', '\u2715');
+          del.title = 'Delete connection';
+          del.onclick = function () {
+            if (!confirm('Delete the connection "' + c.connectionId + '" including its tokens?')) { return; }
+            admin('DeleteOneDriveConnection', { connectionId: c.connectionId }).then(function (error) {
+              if (error) { errorLine.textContent = error; }
+              refresh();
+            }).catch(function (err) { errorLine.textContent = err.message; });
+          };
+          actions.appendChild(del);
+          tr.appendChild(actions);
+          table.appendChild(tr);
+        });
+      }).catch(function (err) { errorLine.textContent = err.message; });
+    }
+
+    function editConnection(existing) {
+      var form = el('div', 'admin-form');
+      var grid = el('div', 'mount-settings');
+      form.appendChild(grid);
+      var c = existing || { connectionId: '', displayName: '', authMode: 'Delegated', tenantId: 'common', clientId: '', scopes: '' };
+      var idInput = labeledInput(grid, 'Connection id', c.connectionId, 'e.g. main');
+      if (existing) { idInput.disabled = true; }
+      var nameInput = labeledInput(grid, 'Display name', c.displayName, '');
+      grid.appendChild(el('label', null, 'Auth mode'));
+      var modeSelect = el('select');
+      ['Delegated', 'AppOnly'].forEach(function (m) { var o = el('option', null, m); o.value = m; modeSelect.appendChild(o); });
+      modeSelect.value = c.authMode || 'Delegated';
+      grid.appendChild(modeSelect);
+      var tenantInput = labeledInput(grid, 'Tenant id', c.tenantId, 'common / organizations / consumers / tenant GUID');
+      var clientInput = labeledInput(grid, 'Client id', c.clientId, 'application (client) id (GUID)');
+      var secretInput = labeledInput(grid, 'Client secret', '', existing && existing.hasClientSecret ? '(unchanged)' : 'only for AppOnly', 'password');
+      var scopesInput = labeledInput(grid, 'Scopes', c.scopes, 'Files.ReadWrite.All User.Read offline_access');
+      var formError = el('div', 'error-list');
+      form.appendChild(formError);
+      var saveButton = el('button', 'primary', 'Save connection');
+      var cancelButton = el('button', null, 'Cancel');
+      form.appendChild(saveButton);
+      form.appendChild(cancelButton);
+      cancelButton.onclick = function () { form.remove(); };
+      saveButton.onclick = function () {
+        formError.textContent = '';
+        admin('SaveOneDriveConnection', {
+          connection: {
+            connectionId: idInput.value, displayName: nameInput.value, authMode: modeSelect.value,
+            tenantId: tenantInput.value, clientId: clientInput.value, clientSecret: secretInput.value, scopes: scopesInput.value
+          }
+        }).then(function (error) {
+          if (error) { formError.textContent = error; return; }
+          form.remove();
+          refresh();
+        }).catch(function (err) { formError.textContent = err.message; });
+      };
+      section.insertBefore(form, loginBox);
+      idInput.focus();
+    }
+
+    function startLogin(connectionId) {
+      stopPolling();
+      errorLine.textContent = '';
+      loginBox.classList.remove('hidden');
+      loginBox.textContent = 'Starting login\u2026';
+      admin('BeginOneDriveDeviceLogin', { connectionId: connectionId }).then(function (s) {
+        showLoginState(connectionId, s);
+      }).catch(function (err) { loginBox.textContent = err.message; });
+    }
+
+    function showLoginState(connectionId, s) {
+      loginBox.innerHTML = '';
+      if (s.state === 'Pending') {
+        loginBox.appendChild(el('div', null, 'Open the following page, sign in with the account whose OneDrive should be used by the backend and enter the code:'));
+        var link = el('a', null, s.verificationUrl);
+        link.href = s.verificationUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        loginBox.appendChild(link);
+        var code = el('div', 'admin-code', s.userCode);
+        code.title = 'Click to copy';
+        code.onclick = function () { if (navigator.clipboard) { navigator.clipboard.writeText(s.userCode); } };
+        loginBox.appendChild(code);
+        loginBox.appendChild(el('div', 'admin-hint', 'Waiting for the login (expires ' + formatTime(s.expiresUtc) + ')\u2026'));
+        pollTimer = setTimeout(function () {
+          admin('PollOneDriveDeviceLogin', { connectionId: connectionId }).then(function (next) {
+            showLoginState(connectionId, next);
+          }).catch(function (err) { loginBox.textContent = err.message; });
+        }, Math.max(2, s.intervalSeconds || 5) * 1000);
+        return;
+      }
+      stopPolling();
+      loginBox.appendChild(el('div', s.state === 'Succeeded' ? 'admin-ok' : 'error-list', s.state + ': ' + (s.message || '')));
+      refresh();
+    }
+
+    addButton.onclick = function () { editConnection(null); };
+    refresh();
   }
 
   // ------------------------------------------------------------------ keyboard

@@ -12,7 +12,8 @@ namespace System.IO.Abstraction.Explorer {
     private IAfsProfileContext _ProfileContext;
     private AfsRepositoryProviderRegistry _Registry;
     private Func<string, AfsMountPointDefinition[]> _DefaultMountPointsFactory;
-    private Dictionary<string, AfsMountTree> _MountTreesPerProfile = new Dictionary<string, AfsMountTree>(StringComparer.OrdinalIgnoreCase);
+    private object _SyncRoot = new object();
+    private Dictionary<string, AfsAggregationPipe> _RepositoriesPerProfile = new Dictionary<string, AfsAggregationPipe>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Creates the session manager.
@@ -59,7 +60,17 @@ namespace System.IO.Abstraction.Explorer {
     /// </summary>
     public AfsMountPointDefinition[] GetCurrentMountPoints() {
 
-      string profileId = this.GetCurrentProfileId();
+      return this.GetMountPoints(this.GetCurrentProfileId());
+    }
+
+    /// <summary>
+    /// Returns the mount points of the given profile (or the defaults).
+    /// </summary>
+    public AfsMountPointDefinition[] GetMountPoints(string profileId) {
+
+      if (string.IsNullOrWhiteSpace(profileId)) {
+        profileId = "default";
+      }
 
       AfsMountPointDefinition[] mountPoints = _Store.LoadMountPoints(profileId);
       if (mountPoints == null && _DefaultMountPointsFactory != null) {
@@ -73,29 +84,71 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// Returns the (cached) mount tree of the current profile.
+    /// Returns the (cached) AfsAggregationPipe of the current profile, which is composed from the configured
+    /// mount points and represents the whole virtual tree as one IAfsRepository (for example to expose it as endpoint).
     /// </summary>
-    public AfsMountTree GetCurrentMountTree() {
+    public AfsAggregationPipe GetCurrentRepository() {
 
       string profileId = this.GetCurrentProfileId();
 
-      lock (_MountTreesPerProfile) {
+      lock (_SyncRoot) {
 
-        AfsMountTree mountTree;
-        if (!_MountTreesPerProfile.TryGetValue(profileId, out mountTree)) {
-          mountTree = new AfsMountTree(this.GetCurrentMountPoints(), _Registry);
-          _MountTreesPerProfile[profileId] = mountTree;
+        AfsAggregationPipe repository;
+        if (!_RepositoriesPerProfile.TryGetValue(profileId, out repository)) {
+          repository = this.CreateAggregationPipe(this.GetCurrentMountPoints());
+          _RepositoriesPerProfile[profileId] = repository;
         }
 
-        return mountTree;
+        return repository;
       }
 
+    }
+
+    /// <summary>
+    /// Creates an AfsAggregationPipe from the given mount point definitions (the source repositories are created lazily).
+    /// </summary>
+    public AfsAggregationPipe CreateAggregationPipe(AfsMountPointDefinition[] mountPoints) {
+
+      if (mountPoints == null) {
+        mountPoints = new AfsMountPointDefinition[0];
+      }
+
+      List<AfsAggregationPipe.AfsAggregationMountpoint> aggregationMountpoints = new List<AfsAggregationPipe.AfsAggregationMountpoint>();
+
+      foreach (AfsMountPointDefinition mountPoint in mountPoints) {
+
+        AfsMountPointDefinition definition = mountPoint;
+        AfsRepositoryProviderRegistry registry = _Registry;
+
+        aggregationMountpoints.Add(
+          new AfsAggregationPipe.AfsAggregationMountpoint(
+            () => registry.CreateRepository(definition),
+            definition.MountPath,
+            definition.IsReadOnly
+          )
+        );
+
+      }
+
+      return new AfsAggregationPipe(aggregationMountpoints.ToArray());
     }
 
     /// <summary>
     /// Validates and saves the mount points of the current profile. Returns an empty string on success, otherwise an error message.
     /// </summary>
     public string SaveCurrentMountPoints(AfsMountPointDefinition[] mountPoints) {
+
+      return this.SaveMountPoints(this.GetCurrentProfileId(), mountPoints);
+    }
+
+    /// <summary>
+    /// Validates and saves the mount points of the given profile. Returns an empty string on success, otherwise an error message.
+    /// </summary>
+    public string SaveMountPoints(string profileId, AfsMountPointDefinition[] mountPoints) {
+
+      if (string.IsNullOrWhiteSpace(profileId)) {
+        profileId = "default";
+      }
 
       if (mountPoints == null) {
         mountPoints = new AfsMountPointDefinition[0];
@@ -142,14 +195,24 @@ namespace System.IO.Abstraction.Explorer {
 
       }
 
-      string profileId = this.GetCurrentProfileId();
       _Store.SaveMountPoints(profileId, mountPoints);
 
-      lock (_MountTreesPerProfile) {
-        _MountTreesPerProfile.Remove(profileId);
+      lock (_SyncRoot) {
+        _RepositoriesPerProfile.Remove(profileId);
       }
 
       return string.Empty;
+    }
+
+    /// <summary>
+    /// Discards all cached mount trees (for example after the credentials of a connection have changed).
+    /// </summary>
+    public void InvalidateAllMountTrees() {
+
+      lock (_SyncRoot) {
+        _RepositoriesPerProfile.Clear();
+      }
+
     }
 
   }

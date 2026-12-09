@@ -36,6 +36,13 @@ namespace System.IO.Abstraction.Explorer.Desktop {
           Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AFS-Explorer"
         );
 
+        // secrets (refresh tokens) are encrypted
+        AfsDataProtectionSecretProtector secretProtector = AfsDataProtectionSecretProtector.CreateForDirectory(
+          Path.Combine(settingsDirectory, "KeyRing"), "KornSW.AFS.Explorer.Desktop"
+        );
+
+        AfsOneDriveConnectionManager oneDriveConnectionManager = new AfsOneDriveConnectionManager(settingsDirectory, secretProtector);
+
         _AspApplication = new WebViewAspNetCoreAdapter(
           Assembly.GetExecutingAssembly(),
           (services, config) => {
@@ -52,6 +59,12 @@ namespace System.IO.Abstraction.Explorer.Desktop {
               options.ProfileContextFactory = (IServiceProvider sp) => new AfsFixedProfileContext(Environment.UserName);
               options.ShellProvider = new AfsWindowsShellConvenienceProvider(_MainWindow);
               options.DefaultMountPointsFactory = (string profileId) => CreateDefaultMountPoints();
+
+              // the in-memory pipeline is not reachable from the network -> no token required
+              // (remote backends are administrated via their 'ujmw' mounts)
+              options.OneDriveConnectionManager = oneDriveConnectionManager;
+              options.BackendAdministration.IsEnabled = true;
+              options.BackendAdministration.IsTrustedHost = true;
             });
 
           },
