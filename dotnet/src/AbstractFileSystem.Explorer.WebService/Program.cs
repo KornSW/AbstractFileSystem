@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Security.AccessTokenHandling;
 using System.Collections.Generic;
+using System.IO.Abstraction.Explorer.Security;
 
 namespace System.IO.Abstraction.Explorer.WebService {
 
@@ -34,6 +35,12 @@ namespace System.IO.Abstraction.Explorer.WebService {
       AfsMountPointDefinition[] defaultMountPoints = config.GetSection("AfsExplorer:DefaultMountPoints").Get<AfsMountPointDefinition[]>();
       if (defaultMountPoints == null) {
         defaultMountPoints = new AfsMountPointDefinition[0];
+      }
+
+      // internet-facing: an invalid allowlist must fail at startup (fail closed)
+      AfsClientAllowList allowList = AfsClientAllowList.Parse(config.GetValue<string>("AfsExplorer:AllowedClients"));
+      if (!allowList.IsUnrestricted) {
+        Console.WriteLine("AFS-Explorer: only the following clients are allowed: " + allowList.Definition);
       }
 
       builder.Services.AddControllers().AddNewtonsoftJson();
@@ -118,6 +125,7 @@ namespace System.IO.Abstraction.Explorer.WebService {
 
       WebApplication app = builder.Build();
 
+      app.UseAfsClientAllowList(allowList);
       app.MapControllers();
       app.MapAfsExplorer();
       app.MapGet("/", (HttpContext context) => {

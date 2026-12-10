@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>KornSW.AFS.FtpConnector</AssemblyName>
+    <RootNamespace>System.IO.Abstraction.Ftp</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>1701;1702;1591</NoWarn>
+    <Version>2.2.0</Version>
+    <Description>AFS connectors for FTP, FTPS (explicit/implicit) and SFTP servers.</Description>
+    <Authors>KornSW</Authors>
+    <Copyright>KornSW</Copyright>
+  </PropertyGroup>
+
+  <!--
+    Package references (FluentFTP, SSH.NET) are added as soon as NuGet is reachable from the build environment:
+    <PackageReference Include="FluentFTP" Version="52.1.0" />
+    <PackageReference Include="SSH.NET" Version="2024.2.0" />
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
+    <ProjectReference Include="..\AbstractFileSystem.net10.0\AbstractFileSystem.Common.net10.0.csproj" />
+  </ItemGroup>
+
+</Project>

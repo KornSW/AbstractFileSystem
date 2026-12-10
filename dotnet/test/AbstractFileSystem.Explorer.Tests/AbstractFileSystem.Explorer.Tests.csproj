@@ -10,6 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="MSTest.TestAdapter" Version="3.9.3" />
     <PackageReference Include="MSTest.TestFramework" Version="3.9.3" />
@@ -17,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
+    <ProjectReference Include="..\..\src\AbstractFileSystem.Explorer.SshService\AbstractFileSystem.Explorer.SshService.csproj" />
   </ItemGroup>
 
 </Project>
