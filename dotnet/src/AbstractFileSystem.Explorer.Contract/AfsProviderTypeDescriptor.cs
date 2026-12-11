@@ -10,6 +10,7 @@ namespace System.IO.Abstraction.Explorer {
     private string _DisplayName = string.Empty;
     private string _Description = string.Empty;
     private string[] _SettingNames = new string[0];
+    private AfsProviderSettingDescriptor[] _Settings = new AfsProviderSettingDescriptor[0];
 
     public string ProviderType {
       get {
@@ -47,6 +48,18 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _SettingNames = value;
+      }
+    }
+
+    /// <summary>
+    /// Optional details for (some of) the settings, like selectable options.
+    /// </summary>
+    public AfsProviderSettingDescriptor[] Settings {
+      get {
+        return _Settings;
+      }
+      set {
+        _Settings = value;
       }
     }
 

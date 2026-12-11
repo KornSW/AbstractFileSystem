@@ -38,24 +38,40 @@ namespace System.IO.Abstraction.Explorer {
     public AfsProviderTypeDescriptor Descriptor {
       get {
 
-        string[] connectionIds = _ConnectionManager.GetConnections().Select(
-          (AfsOneDriveConnectionInfo c) => c.ConnectionId
+        // the (technical) connection id is chosen via combobox, which shows the display names
+        AfsProviderSettingOption[] connectionOptions = _ConnectionManager.GetConnections().Select(
+          (AfsOneDriveConnectionInfo c) => new AfsProviderSettingOption {
+            Value = c.ConnectionId,
+            Label = string.IsNullOrWhiteSpace(c.DisplayName) ? c.ConnectionId : c.DisplayName
+          }
         ).ToArray();
-
-        string knownConnections = "none configured yet";
-        if (connectionIds.Length > 0) {
-          knownConnections = string.Join(", ", connectionIds);
-        }
 
         return new AfsProviderTypeDescriptor {
           ProviderType = ProviderTypeName,
           DisplayName = "OneDrive / SharePoint (Microsoft Graph)",
           Description = (
-            "Mounts a drive via Microsoft Graph. ConnectionId: a server-side OneDrive connection (" + knownConnections + "). " +
+            "Mounts a drive via Microsoft Graph. Connection: a server-side OneDrive connection (see 'Provider setup'). " +
             "DriveSelector: 'me/drive' (default), 'users/{upn}/drive', 'drives/{id}' or 'sites/{id}/drive'. " +
             "RootPath: optional folder within the drive."
           ),
-          SettingNames = new string[] { ConnectionIdSetting, DriveSelectorSetting, RootPathSetting }
+          SettingNames = new string[] { ConnectionIdSetting, DriveSelectorSetting, RootPathSetting },
+          Settings = new AfsProviderSettingDescriptor[] {
+            new AfsProviderSettingDescriptor {
+              Name = ConnectionIdSetting,
+              Description = "Connection (configured in the provider setup below)",
+              Options = connectionOptions
+            },
+            new AfsProviderSettingDescriptor {
+              Name = DriveSelectorSetting,
+              Description = "'me/drive' (default), 'users/{upn}/drive', 'drives/{id}' or 'sites/{id}/drive'",
+              Placeholder = AfsOneDriveConnector.DefaultDriveSelector
+            },
+            new AfsProviderSettingDescriptor {
+              Name = RootPathSetting,
+              Description = "Optional folder within the drive",
+              Placeholder = "/"
+            }
+          }
         };
 
       }

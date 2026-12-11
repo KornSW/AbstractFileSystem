@@ -99,6 +99,12 @@ namespace System.IO.Abstraction.Explorer {
     /// </summary>
     AfsExplorerOperationResult CopyToOsClipboard(string[] paths);
 
+    /// <summary>
+    /// Opens an (absolute http/https) URL in the default browser of the operating system (if supported,
+    /// see 'AfsExplorerHostInfo.SupportsOpenExternalUrl') - for hosts which are embedding the UI into a WebView.
+    /// </summary>
+    AfsExplorerOperationResult OpenExternalUrl(string url);
+
   }
 
 }

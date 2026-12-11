@@ -26,6 +26,7 @@ namespace System.IO.Abstraction.Explorer {
       hostInfo.SupportsNativeDragOut = false;
       hostInfo.SupportsRevealInOsExplorer = false;
       hostInfo.SupportsClipboardFiles = false;
+      hostInfo.SupportsOpenExternalUrl = false;
     }
 
     public virtual string GetIconKey(AfsShellItem item) {
@@ -57,6 +58,10 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     public virtual bool TryCopyToClipboard(AfsShellItem[] items) {
+      return false;
+    }
+
+    public virtual bool TryOpenExternalUrl(string url) {
       return false;
     }
 

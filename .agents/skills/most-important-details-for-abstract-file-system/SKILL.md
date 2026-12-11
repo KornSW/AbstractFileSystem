@@ -45,6 +45,9 @@ description: Project-specific implementation details, constraints and pitfalls f
 - `AfsLocalRepositoryProviderFactory` with empty allowed roots is unrestricted - always configure `AllowedLocalRoots` for services.
 - SSH service (`AFS-Explorer.SshService`): transport `Microsoft.DevTunnels.Ssh` (no ed25519/curve25519/chacha20 -> ECDSA P-256 host key). SFTP/SCP/auth/guard live in `AbstractFileSystem.Explorer` (`Sftp/`, `Ssh/`) and are transport independent. The `subsystem` request is not modeled by the library -> `AfsSubsystemRequestMessage` + `ConvertTo<T>()`. `SshClientSession` needs a non-null `TraceSource`. End-to-end tests: `AfsSshServerTests` (real TCP on port 0).
 - In this agent environment, IDE edits (replace tool) are sometimes not flushed to disk before `dotnet build` - verify with `Get-Content` if the compiler reports already fixed code.
+- OneDrive connector: shared folders in 'My files' are `remoteItem` links (no `folder` facet, not path-addressable) ->
+	`_RemoteAnchors` redirects keys to `drives/{driveId}/items/{id}`; delete/rename of the link itself must use `LinkItemUrl`.
+- External URLs in the WebView (Desktop) are opened via `IAfsExplorerService.OpenExternalUrl` (the UI intercepts all foreign http(s) links).
 - Not yet verified end-to-end: browser UI interaction and WebView2 drag-out/clipboard on a real desktop.
 
 ## Related skills

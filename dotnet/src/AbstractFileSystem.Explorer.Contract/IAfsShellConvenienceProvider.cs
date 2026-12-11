@@ -51,6 +51,13 @@ namespace System.IO.Abstraction.Explorer {
     bool TryCopyToClipboard(AfsShellItem[] items);
 
     /// <summary>
+    /// Opens an (absolute http/https) URL in the default browser of the operating system. Required by hosts which
+    /// are embedding the UI into a WebView, where external pages (like the Microsoft login) cannot be opened
+    /// (returns false, if the UI should open the URL itself).
+    /// </summary>
+    bool TryOpenExternalUrl(string url);
+
+    /// <summary>
     /// True, if the provider requires local paths (for items from non-local mounts, the
     /// explorer service will export a temporary copy before calling the provider).
     /// </summary>

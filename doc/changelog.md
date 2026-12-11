@@ -10,6 +10,10 @@ This files contains a version history including all changes relevant for semanti
 
 * **new Feature**: AFS-Explorer (configurable mount tree of arbitrary AFS providers) with a WebService host and a WinForms/WebView2 desktop host (see `doc/afs-explorer.md`)
 
+* **new Feature**: OneDrive connector can browse into folders shared by others (`remoteItem` shortcuts in 'My files')
+
+* **new Feature**: AFS-Explorer opens external links (like the Microsoft login) in the default browser when hosted in a WebView (`IAfsShellConvenienceProvider.TryOpenExternalUrl`, `IAfsExplorerService.OpenExternalUrl`); simplified OneDrive connection setup (generated connection id, combobox in the mount editor)
+
 - (.NET 6 was removed)
 
 

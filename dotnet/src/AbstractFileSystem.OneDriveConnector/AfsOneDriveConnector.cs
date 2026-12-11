@@ -39,7 +39,7 @@ namespace System.IO.Abstraction {
 
     private static readonly TimeSpan _MetadataCacheDuration = TimeSpan.FromSeconds(30);
 
-    private const string _ItemSelect = "id,name,size,file,folder,createdDateTime,lastModifiedDateTime,fileSystemInfo,parentReference";
+    private const string _ItemSelect = "id,name,size,file,folder,remoteItem,createdDateTime,lastModifiedDateTime,fileSystemInfo,parentReference";
 
     #region " nested types "
 
@@ -200,6 +200,14 @@ namespace System.IO.Abstraction {
     private Dictionary<string, ContentOperation> _OpenContentOperations = new Dictionary<string, ContentOperation>();
     private Dictionary<string, GraphItem> _MetadataCache = new Dictionary<string, GraphItem>(StringComparer.OrdinalIgnoreCase);
 
+    // items of other drives, which are linked into this drive (for example folders 'shared with me', which were
+    // added to 'My files'): their content is NOT addressable via the path within this drive, but only via
+    // 'drives/{driveId}/items/{itemId}' (key -> Graph-relative url of the remote item)
+    private Dictionary<string, string> _RemoteAnchors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    // folders which are known to be regular folders of their (parent) drive (= no remote anchor), guarded by '_RemoteAnchors'
+    private HashSet<string> _PlainFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Creates a connector for the drive of the signed-in user (root folder of the drive).
     /// </summary>
@@ -312,18 +320,142 @@ namespace System.IO.Abstraction {
 
     /// <summary>
     /// Returns the Graph-relative URL of the driveItem for a key (path based addressing).
+    /// Keys below a remote item (like a shared folder, which was added to 'My files') are addressed
+    /// relative to that remote item.
     /// </summary>
     private string ItemUrl(string key) {
+      return this.BuildItemUrl(key, true);
+    }
 
-      string drivePath = this.KeyToDrivePath(key);
+    /// <summary>
+    /// Like 'ItemUrl', but if the key itself is a remote item, the URL addresses the link within this drive
+    /// (and not the original item of the other drive) - required to delete or rename only the link.
+    /// </summary>
+    private string LinkItemUrl(string key) {
+      return this.BuildItemUrl(key, false);
+    }
+
+    private string BuildItemUrl(string key, bool followRemoteItself) {
+
+      string normalizedKey = NormalizeKey(key);
+      this.ResolveRemoteAncestors(normalizedKey);
+
+      string anchorKey;
+      string anchorUrl;
+      if (this.TryFindRemoteAnchor(normalizedKey, followRemoteItself, out anchorKey, out anchorUrl)) {
+
+        string relativePath = normalizedKey.Substring(anchorKey.Length);
+        if (relativePath.Length == 0) {
+          return anchorUrl;
+        }
+
+        return anchorUrl + ":/" + EscapePath(relativePath) + ":";
+      }
+
+      string drivePath = this.KeyToDrivePath(normalizedKey);
       if (drivePath == "/") {
         return _DriveSelector + "/root";
       }
 
-      string[] segments = drivePath.Split(new char[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
-      string escapedPath = string.Join("/", segments.Select((string s) => Uri.EscapeDataString(s)));
+      return _DriveSelector + "/root:/" + EscapePath(drivePath) + ":";
+    }
 
-      return _DriveSelector + "/root:/" + escapedPath + ":";
+    private static string EscapePath(string path) {
+
+      string[] segments = path.Split(new char[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+
+      return string.Join("/", segments.Select((string s) => Uri.EscapeDataString(s)));
+    }
+
+    /// <summary>
+    /// Finds the deepest remote anchor, which is the key itself (optional) or one of its parents.
+    /// </summary>
+    private bool TryFindRemoteAnchor(string normalizedKey, bool includeKeyItself, out string anchorKey, out string anchorUrl) {
+
+      lock (_RemoteAnchors) {
+
+        string candidate = normalizedKey;
+        if (!includeKeyItself) {
+          candidate = GetDirectoryOfKey(normalizedKey);
+        }
+
+        while (_RemoteAnchors.Count > 0 && candidate != "/") {
+
+          if (_RemoteAnchors.TryGetValue(candidate, out anchorUrl)) {
+            anchorKey = candidate;
+            return true;
+          }
+
+          candidate = GetDirectoryOfKey(candidate);
+        }
+
+      }
+
+      anchorKey = null;
+      anchorUrl = null;
+      return false;
+    }
+
+    /// <summary>
+    /// Ensures, that it is known for every parent folder of the key, whether it is a remote item
+    /// (usually this is already known from listing the parent folders - otherwise the folders are loaded once).
+    /// </summary>
+    private void ResolveRemoteAncestors(string normalizedKey) {
+
+      string[] segments = normalizedKey.Split(new char[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+      string ancestorKey = string.Empty;
+
+      for (int i = 0; i < segments.Length - 1; i++) {
+
+        ancestorKey = ancestorKey + "/" + segments[i];
+
+        if (this.IsAddressingKnown(ancestorKey)) {
+          continue;
+        }
+
+        // the parents of 'ancestorKey' are already resolved here -> 'ItemUrl' will not probe them again
+        AfsGraphResponse response = _Graph.Send(HttpMethod.Get, this.ItemUrl(ancestorKey) + "?$select=" + _ItemSelect, null);
+        if (!response.IsSuccess) {
+          return; // not existing (yet) -> nothing below can be a remote item
+        }
+
+        GraphItem ancestor = this.ParseItem(response.Json, ancestorKey);
+        if (!ancestor.IsFolder) {
+          return;
+        }
+
+      }
+
+    }
+
+    private bool IsAddressingKnown(string normalizedKey) {
+
+      lock (_RemoteAnchors) {
+        return _RemoteAnchors.ContainsKey(normalizedKey) || _PlainFolders.Contains(normalizedKey);
+      }
+
+    }
+
+    /// <summary>
+    /// Forgets the addressing of the key and all of its children (after deleting or moving).
+    /// </summary>
+    private void ForgetAddressing(string normalizedKey) {
+
+      string prefix = normalizedKey + "/";
+      Func<string, bool> isAffected = (string k) => (
+        string.Equals(k, normalizedKey, StringComparison.OrdinalIgnoreCase) || k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+      );
+
+      lock (_RemoteAnchors) {
+
+        foreach (string anchorKey in _RemoteAnchors.Keys.Where(isAffected).ToArray()) {
+          _RemoteAnchors.Remove(anchorKey);
+        }
+
+        _PlainFolders.RemoveWhere((string k) => isAffected(k));
+
+      }
+
     }
 
     private string KeyToDrivePath(string key) {
@@ -381,18 +513,56 @@ namespace System.IO.Abstraction {
 
     private GraphItem ParseItem(JObject json, string key) {
 
-      bool isFolder = (json["folder"] != null);
+      string id = AfsMicrosoftIdentityClient.GetString(json, "id");
+      JObject folder = json["folder"] as JObject;
+      JObject file = json["file"] as JObject;
+
+      // a link to an item of another drive (like a folder 'shared with me', which was added to 'My files'):
+      // the facets are only present on the remote item and its content must be addressed via the other drive
+      JObject remoteItem = json["remoteItem"] as JObject;
+      if (remoteItem != null) {
+
+        if (folder == null) {
+          folder = remoteItem["folder"] as JObject;
+        }
+        if (file == null) {
+          file = remoteItem["file"] as JObject;
+        }
+
+        string remoteId = AfsMicrosoftIdentityClient.GetString(remoteItem, "id");
+        string remoteDriveId = string.Empty;
+        JObject remoteParentReference = remoteItem["parentReference"] as JObject;
+        if (remoteParentReference != null) {
+          remoteDriveId = AfsMicrosoftIdentityClient.GetString(remoteParentReference, "driveId");
+        }
+
+        if (!string.IsNullOrEmpty(remoteId) && !string.IsNullOrEmpty(remoteDriveId)) {
+          id = remoteId;
+          lock (_RemoteAnchors) {
+            _RemoteAnchors[key] = "drives/" + Uri.EscapeDataString(remoteDriveId) + "/items/" + Uri.EscapeDataString(remoteId);
+          }
+        }
+
+      }
+      else if (folder != null) {
+        lock (_RemoteAnchors) {
+          _PlainFolders.Add(key);
+        }
+      }
+
+      bool isFolder = (folder != null);
       long size = 0;
       long.TryParse(AfsMicrosoftIdentityClient.GetString(json, "size"), out size);
+      if (size == 0 && remoteItem != null) {
+        long.TryParse(AfsMicrosoftIdentityClient.GetString(remoteItem, "size"), out size);
+      }
 
       int childCount = 0;
-      JObject folder = json["folder"] as JObject;
       if (folder != null) {
         childCount = AfsMicrosoftIdentityClient.GetInt(folder, "childCount", 0);
       }
 
       string mimeType = string.Empty;
-      JObject file = json["file"] as JObject;
       if (file != null) {
         mimeType = AfsMicrosoftIdentityClient.GetString(file, "mimeType");
       }
@@ -417,7 +587,7 @@ namespace System.IO.Abstraction {
       }
 
       GraphItem item = new GraphItem(
-        key, AfsMicrosoftIdentityClient.GetString(json, "id"), isFolder, size, childCount,
+        key, id, isFolder, size, childCount,
         FormatTimestamp(created), FormatTimestamp(modified), mimeType
       );
 
@@ -1120,8 +1290,10 @@ namespace System.IO.Abstraction {
 
       body["@microsoft.graph.conflictBehavior"] = "fail";
 
-      AfsGraphResponse response = _Graph.SendJson(new HttpMethod("PATCH"), this.ItemUrl(item.Key), body);
+      // a link to a remote item: only the link is renamed/moved (never the original of the other drive)
+      AfsGraphResponse response = _Graph.SendJson(new HttpMethod("PATCH"), this.LinkItemUrl(item.Key), body);
       this.InvalidateCache();
+      this.ForgetAddressing(item.Key);
 
       if (response.StatusCode == HttpStatusCode.Conflict || response.StatusCode == HttpStatusCode.NotFound) {
         return false;
@@ -1201,8 +1373,10 @@ namespace System.IO.Abstraction {
         return false;
       }
 
-      AfsGraphResponse response = _Graph.Send(HttpMethod.Delete, this.ItemUrl(normalizedKey), null);
+      // a link to a remote item: only the link is removed (never the original of the other drive)
+      AfsGraphResponse response = _Graph.Send(HttpMethod.Delete, this.LinkItemUrl(normalizedKey), null);
       this.InvalidateCache();
+      this.ForgetAddressing(normalizedKey);
 
       if (response.StatusCode == HttpStatusCode.NotFound) {
         return false;
@@ -1754,8 +1928,10 @@ namespace System.IO.Abstraction {
         return false;
       }
 
-      AfsGraphResponse response = _Graph.Send(HttpMethod.Delete, this.ItemUrl(normalizedKey), null);
+      // a link to a remote folder: only the link is removed (never the original of the other drive)
+      AfsGraphResponse response = _Graph.Send(HttpMethod.Delete, this.LinkItemUrl(normalizedKey), null);
       this.InvalidateCache();
+      this.ForgetAddressing(normalizedKey);
 
       return response.IsSuccess;
     }

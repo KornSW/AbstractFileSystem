@@ -17,6 +17,7 @@ namespace System.IO.Abstraction.Explorer {
     private bool _SupportsNativeDragOut = false;
     private bool _SupportsRevealInOsExplorer = false;
     private bool _SupportsClipboardFiles = false;
+    private bool _SupportsOpenExternalUrl = false;
     private int _MaxUploadChunkBytes = 1048576;
     private bool _IsBackendAdministrationAvailable = false;
     private bool _BackendAdministrationRequiresToken = false;
@@ -150,6 +151,19 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _SupportsClipboardFiles = value;
+      }
+    }
+
+    /// <summary>
+    /// True, if external URLs must be opened via 'IAfsExplorerService.OpenExternalUrl' (in the default browser of the OS),
+    /// because the UI is embedded into a WebView (like the Desktop host).
+    /// </summary>
+    public bool SupportsOpenExternalUrl {
+      get {
+        return _SupportsOpenExternalUrl;
+      }
+      set {
+        _SupportsOpenExternalUrl = value;
       }
     }
 

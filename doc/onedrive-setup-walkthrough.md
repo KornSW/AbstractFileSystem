@@ -125,18 +125,25 @@ The Desktop host is trusted (in-process, not reachable via network) - the admini
 4. Click **+ Add connection** and fill in:
 
 	 | Field | Value |
-	 |---|---|
-	 | `Connection id` | e.g. `main` (1-64 characters: letters, digits, `_`, `-`, `.`) |
-	 | `Display name` | free text, e.g. `My OneDrive` |
-	 | `Auth mode` | `Delegated` |
-	 | `Tenant id` | see table 1.1 (`consumers`, `organizations`, `common` or tenant GUID) |
-	 | `Client id` | the **Application (client) ID** from 1.2 |
-	 | `Client secret` | leave empty (only for `AppOnly`) |
-	 | `Scopes` | leave empty (= `Files.ReadWrite.All User.Read offline_access`) |
+	|---|---|
+	| `Display name` | free text, e.g. `My OneDrive` (required - this is what you choose later in the mount) |
+	| `Client id` | the **Application (client) ID** from 1.2 ('8bff340d-8a45-4c7e-b5d2-8307c025793a'); the ⓘ next to the field opens this walkthrough |
+
+	 Everything else is collapsed under **Advanced settings** and has suitable defaults:
+
+	| Field | Default |
+	|---|---|
+	| `Auth mode` | `Delegated` |
+	| `Tenant id` | `common` - see table 1.1 (`consumers`, `organizations`, `common` or tenant GUID) |
+	| `Client secret` | empty (only for `AppOnly`) |
+	| `Scopes` | `Files.ReadWrite.All User.Read offline_access` |
+
+	 The technical connection id is generated internally (it is only shown as tooltip of the connection name).
 
 5. Click **Save connection**. The connection appears with the status `NotAuthorized`.
 6. Click **Login…** in the row of the connection. A box with a link (`https://microsoft.com/devicelogin`) and a code appears.
-7. Click the code (copies it), open the link in any browser (also on another device), paste the code, click **Next**.
+7. Click the code (copies it), click the link (the Desktop opens it in your **default browser**, because the Microsoft
+	 login does not work inside the embedded WebView; you can also use any browser on another device), paste the code, click **Next**.
 8. Sign in with the account **whose OneDrive should be used**, accept the requested permissions with **Accept**.
 9. Back in the AFS-Explorer the box switches to `Succeeded: ...` automatically (polling), the status becomes `Authorized`.
 10. Click **Test** -> the status line shows `Test OK: <drive description>`.
@@ -146,7 +153,7 @@ The Desktop host is trusted (in-process, not reachable via network) - the admini
 		|---|---|
 		| Mount path | e.g. `/OneDrive` |
 		| Provider | `onedrive` (*OneDrive / SharePoint (Microsoft Graph)*) |
-		| `ConnectionId` | `main` (the id from step 4) |
+		| `ConnectionId` | choose the connection by its display name from the combobox (e.g. `My OneDrive`) |
 		| `DriveSelector` | empty or `me/drive` (own drive); alternatives: `users/{upn}/drive`, `drives/{id}`, `sites/{id}/drive` |
 		| `RootPath` | optional folder inside the drive, e.g. `Documents/Projects` |
 
@@ -214,11 +221,11 @@ Treat the token like a password.
 1. Start the Desktop, click **⚙ Mounts**, tab **Mounts**, **+ Add mount**:
 
 	 | Column / setting | Value |
-	 |---|---|
-	 | Mount path | e.g. `/Svc` |
-	 | Provider | `ujmw` |
-	 | `Url` | `http(s)://<host>:<port>/afs-explorer/api/repository` |
-	 | `AuthorizationHeader` | `Bearer <JWT from 2B.2>` (including the prefix `Bearer `) |
+	|---|---|
+	| Mount path | e.g. `/Svc` |
+	| Provider | `ujmw` |
+	| `Url` | `http(s)://<host>:<port>/afs-explorer/api/repository` |
+	| `AuthorizationHeader` | `Bearer <JWT from 2B.2>` (including the prefix `Bearer `) |
 
 2. Click **Save mounts**.
 3. Close and reopen **⚙ Mounts**. The section **Administration access** shows one line per `ujmw` mount:
@@ -240,12 +247,21 @@ Treat the token like a password.
 
 1. In the tab **Mounts (@<backend name>)**, section **Mounts**: `Profile` = `default` (the WebService uses `default` for
 	 unauthenticated browser users, otherwise the authenticated user name) -> **Load**.
-2. **+ Add mount** -> Mount path `/OneDrive`, Provider `onedrive`, `ConnectionId` = your id, `DriveSelector` empty or
+2. **+ Add mount** -> Mount path `/OneDrive`, Provider `onedrive`, `ConnectionId` = your connection (combobox), `DriveSelector` empty or
 	 `me/drive` (AppOnly: `users/{upn}/drive` or `sites/{id}/drive`), `RootPath` optional.
 3. Click **Save mounts of "default"**.
 4. Verify: open `http(s)://<host>:<port>/afs-explorer/` in a browser (shows `/OneDrive`) and in the Desktop below `/Svc/OneDrive`.
 
 ---
+
+## Shared folders ("Shared with me")
+
+Folders which other people shared with you are shown inside the mount as soon as they were added to your own drive
+(OneDrive web: *Shared* -> folder -> **Add shortcut to My files**). Graph delivers them as `remoteItem` (a link into the
+drive of the owner); the connector recognizes them as folders and addresses their content via
+`drives/{driveId}/items/{itemId}` of the owner's drive. Deleting or renaming such a folder at its top level only affects
+the link in your drive - never the original of the owner. Moving items between your drive and a shared folder is not
+supported by Graph (copy instead).
 
 ## Troubleshooting
 

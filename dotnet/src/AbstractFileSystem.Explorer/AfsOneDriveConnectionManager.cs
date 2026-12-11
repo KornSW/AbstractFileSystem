@@ -515,6 +515,15 @@ namespace System.IO.Abstraction.Explorer {
       }
       connectionId = connectionId.Trim();
 
+      if (string.IsNullOrWhiteSpace(connection.DisplayName) && connectionId.Length == 0) {
+        return "A display name is required.";
+      }
+
+      // new connections get a technical id (the user only sees and chooses the display name)
+      if (connectionId.Length == 0) {
+        connectionId = Guid.NewGuid().ToString("N");
+      }
+
       if (!Regex.IsMatch(connectionId, "^[A-Za-z0-9_\\-\\.]{1,64}$")) {
         return "The connection id must consist of 1-64 letters, digits, '_', '-' or '.'.";
       }
@@ -594,14 +603,19 @@ namespace System.IO.Abstraction.Explorer {
         record.TenantId = tenantId;
         record.ClientId = connection.ClientId.Trim();
 
+        // empty scopes are equivalent to the default scopes (no new login required, if only the default was made explicit)
         string scopes = connection.Scopes;
-        if (scopes == null) {
-          scopes = string.Empty;
+        if (string.IsNullOrWhiteSpace(scopes)) {
+          scopes = AfsMicrosoftIdentityClient.DefaultDelegatedScopes;
         }
-        if (!string.Equals(record.Scopes, scopes.Trim(), StringComparison.Ordinal)) {
-          record.Scopes = scopes.Trim();
+        string currentScopes = record.Scopes;
+        if (string.IsNullOrWhiteSpace(currentScopes)) {
+          currentScopes = AfsMicrosoftIdentityClient.DefaultDelegatedScopes;
+        }
+        if (!string.Equals(currentScopes, scopes.Trim(), StringComparison.Ordinal)) {
           credentialsChanged = true;
         }
+        record.Scopes = scopes.Trim();
 
         if (!string.IsNullOrEmpty(connection.ClientSecret)) {
           record.ProtectedClientSecret = _Protector.Protect(connection.ClientSecret);

@@ -202,6 +202,79 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     [TestMethod]
+    public void Connector_BrowsesIntoSharedFoldersOfOtherDrives() {
+
+      FakeHttpHandler handler = new FakeHttpHandler((HttpRequestMessage request, string body) => {
+
+        string url = Uri.UnescapeDataString(request.RequestUri.ToString());
+
+        // own drive: a folder 'shared with me', which was added to 'My files' (only the 'remoteItem' has the folder facet)
+        if (url.Contains("/me/drive/root/children")) {
+          return FakeHttpHandler.Json(HttpStatusCode.OK,
+            "{\"value\":[{\"id\":\"LINK\",\"name\":\"Team\",\"size\":0,\"remoteItem\":{\"id\":\"R1\",\"folder\":{\"childCount\":1},\"parentReference\":{\"driveId\":\"OTHER\"}}}]}"
+          );
+        }
+
+        // the content is only reachable via the other drive
+        if (url.Contains("/drives/OTHER/items/R1/children")) {
+          return FakeHttpHandler.Json(HttpStatusCode.OK, "{\"value\":[{\"id\":\"R2\",\"name\":\"Sub\",\"folder\":{\"childCount\":1}}]}");
+        }
+        if (url.Contains("/drives/OTHER/items/R1:/Sub:/children")) {
+          return FakeHttpHandler.Json(HttpStatusCode.OK, "{\"value\":[{\"id\":\"R3\",\"name\":\"doc.txt\",\"size\":3,\"file\":{\"mimeType\":\"text/plain\"}}]}");
+        }
+
+        if (request.Method == HttpMethod.Get && url.Contains("/drives/OTHER/items/R1?")) {
+          return FakeHttpHandler.Json(HttpStatusCode.OK, "{\"id\":\"R1\",\"name\":\"Team\",\"folder\":{\"childCount\":0}}");
+        }
+
+        if (request.Method == HttpMethod.Delete && url.Contains("/me/drive/root:/Team:")) {
+          return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+
+        return FakeHttpHandler.Json(HttpStatusCode.NotFound, "{\"error\":{\"code\":\"itemNotFound\",\"message\":\"not found\"}}");
+      });
+
+      AfsOneDriveConnector connector = new AfsOneDriveConnector(
+        new AfsStaticAccessTokenSource("TOKEN"), "me/drive", null, handler, null
+      );
+
+      bool isReadOnly;
+      string[] folders = connector.GetValueRange(AfsWellknownAttributeNames.Directory, null, out isReadOnly);
+      CollectionAssert.Contains(folders, "/Team");
+      CollectionAssert.Contains(folders, "/Team/Sub");
+
+      string[] files = connector.ListAllFiles(AfsWellknownAttributeNames.FileFullName, 100, 0);
+      CollectionAssert.AreEqual(new string[] { "/Team/Sub/doc.txt" }, files);
+
+      // removing the (empty) link must never address the original folder of the other drive
+      Assert.IsTrue(connector.TryRemoveFromValueRange(AfsWellknownAttributeNames.Directory, "/Team"));
+      Assert.IsTrue(handler.Requests.Any((string r) => r.StartsWith("DELETE") && Uri.UnescapeDataString(r).Contains("/me/drive/root:/Team:")));
+      Assert.IsFalse(handler.Requests.Any((string r) => r.StartsWith("DELETE") && r.Contains("/drives/OTHER/")));
+
+    }
+
+    [TestMethod]
+    public void ConnectionManager_GeneratesConnectionIdAndDefaultScopes() {
+
+      AfsOneDriveConnectionManager manager = new AfsOneDriveConnectionManager(null, new AfsPlainTextSecretProtector());
+
+      AfsOneDriveConnectionInfo noName = new AfsOneDriveConnectionInfo();
+      noName.ClientId = _ClientId;
+      Assert.AreNotEqual(string.Empty, manager.SaveConnection(noName));
+
+      AfsOneDriveConnectionInfo info = new AfsOneDriveConnectionInfo();
+      info.DisplayName = "My OneDrive";
+      info.ClientId = _ClientId;
+      Assert.AreEqual(string.Empty, manager.SaveConnection(info));
+
+      AfsOneDriveConnectionInfo saved = manager.GetConnections().Single();
+      Assert.IsFalse(string.IsNullOrWhiteSpace(saved.ConnectionId));
+      Assert.AreEqual("My OneDrive", saved.DisplayName);
+      Assert.AreEqual(AfsMicrosoftIdentityClient.DefaultDelegatedScopes, saved.Scopes);
+
+    }
+
+    [TestMethod]
     public void ConnectionManager_DeviceLoginStoresRefreshTokenAndHidesSecrets() {
 
       FakeHttpHandler handler = new FakeHttpHandler((HttpRequestMessage request, string body) => {

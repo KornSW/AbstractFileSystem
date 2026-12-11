@@ -73,6 +73,7 @@
     reveal: function (path) { return call('explorer', 'RevealInOsExplorer', { path: path }); },
     dragOut: function (paths) { return call('explorer', 'BeginNativeDragOut', { paths: paths }); },
     osClipboard: function (paths) { return call('explorer', 'CopyToOsClipboard', { paths: paths }); },
+    openExternalUrl: function (url) { return call('explorer', 'OpenExternalUrl', { url: url }); },
     providerTypes: function () { return call('mounts', 'GetProviderTypes', {}); },
     mountPoints: function () { return call('mounts', 'GetMountPoints', {}); },
     saveMountPoints: function (mountPoints) { return call('mounts', 'SaveMountPoints', { mountPoints: mountPoints }); }
@@ -311,7 +312,18 @@
       if (useImage) {
         img.src = 'content/download?inline=1&path=' + encodeURIComponent(entry.path);
       } else {
-        img.src = 'content/icon?size=' + Math.min(256, state.thumbSize) + '&key=' + encodeURIComponent(entry.iconKey);
+        var requestedSize = Math.min(256, state.thumbSize);
+        img.src = 'content/icon?size=' + requestedSize + '&key=' + encodeURIComponent(entry.iconKey);
+        // the host never scales icons up: low-resolution icons are shown unscaled on top of
+        // a large generic symbol (instead of a blurred zoom), all others fill the tile
+        img.onload = function () {
+          if (img.naturalWidth > 0 && img.naturalWidth < requestedSize * 0.75) {
+            span.classList.add('thumb-lowres');
+            span.insertBefore(el('span', 'thumb-backdrop', genericIconOf(entry)), img);
+          } else {
+            span.classList.add('thumb-fill');
+          }
+        };
       }
       img.onerror = function () { span.textContent = genericIconOf(entry); };
       span.appendChild(img);
@@ -935,7 +947,20 @@
     state.treeSelectedPath = info.path;
   }
 
+  // while the sub directories are loading, a spinner is shown behind the folder (repeated clicks are reusing the pending request)
   function loadTreeChildren(info) {
+    if (info.loading) { return info.loading; }
+    var spinner = el('span', 'tree-spinner');
+    spinner.title = 'Loading…';
+    info.row.appendChild(spinner);
+    info.loading = loadTreeChildrenCore(info).then(function () {
+      info.loading = null;
+      spinner.remove();
+    });
+    return info.loading;
+  }
+
+  function loadTreeChildrenCore(info) {
     return api.subDirs(info.path).then(function (dirs) {
       info.children.innerHTML = '';
       (dirs || []).forEach(function (d) {
@@ -1020,6 +1045,26 @@
         downloadFile(entry.path, true);
       }
     }).catch(handleError);
+  }
+
+  // external pages (like the Microsoft login) cannot be used within a WebView (Desktop host)
+  // -> the host opens them in the default browser of the OS
+  function openExternalUrl(url) {
+    if (state.hostInfo && state.hostInfo.supportsOpenExternalUrl) {
+      api.openExternalUrl(url).then(function (result) {
+        if (result && result.errors && result.errors.length) { window.open(url, '_blank', 'noopener'); }
+      }).catch(function () { window.open(url, '_blank', 'noopener'); });
+    } else {
+      window.open(url, '_blank', 'noopener');
+    }
+  }
+
+  function onExternalLinkClick(e) {
+    var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!link || !/^https?:\/\//i.test(link.href) || link.origin === window.location.origin) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    openExternalUrl(link.href);
   }
 
   function downloadFile(path, inline) {
@@ -1537,10 +1582,38 @@
           var grid = el('div', 'mount-settings');
           var provider = providerOf(mp.providerType);
           ((provider && provider.settingNames) || []).forEach(function (settingName) {
-            grid.appendChild(el('label', null, settingName));
-            var input = el('input');
-            input.value = mp.settings[settingName] || '';
-            input.oninput = function () { mp.settings[settingName] = input.value; };
+            var descriptor = ((provider && provider.settings) || []).filter(function (s) { return s.name === settingName; })[0] || {};
+            var label = el('label', null, settingName);
+            label.title = descriptor.description || '';
+            grid.appendChild(label);
+            var current = mp.settings[settingName] || '';
+            var input;
+            if (descriptor.options && descriptor.options.length) {
+              // technical values (like connection ids) are chosen via their display labels
+              input = el('select');
+              var options = descriptor.options.slice();
+              if (current && !options.some(function (o) { return o.value === current; })) {
+                options.push({ value: current, label: current + ' (unknown)' });
+              }
+              if (!current) {
+                var empty = el('option', null, '(please choose)');
+                empty.value = '';
+                input.appendChild(empty);
+              }
+              options.forEach(function (o) {
+                var option = el('option', null, o.label || o.value);
+                option.value = o.value;
+                input.appendChild(option);
+              });
+              input.value = current;
+              input.onchange = function () { mp.settings[settingName] = input.value; };
+            } else {
+              input = el('input');
+              input.value = current;
+              input.placeholder = descriptor.placeholder || '';
+              input.oninput = function () { mp.settings[settingName] = input.value; };
+            }
+            input.title = descriptor.description || '';
             grid.appendChild(input);
           });
           settingsCell.appendChild(grid);
@@ -1564,6 +1637,12 @@
           table.appendChild(tr);
         });
       }
+
+      // for example after a OneDrive connection was added (new options for the 'ConnectionId' combobox)
+      container.setProviderTypes = function (newProviderTypes) {
+        providerTypes = newProviderTypes || [];
+        render();
+      };
 
       addButton.onclick = function () {
         mountPoints.push({ mountPath: '/', providerType: providerTypes.length ? providerTypes[0].providerType : '', isReadOnly: false, settings: {} });
@@ -1676,7 +1755,7 @@
       // first tab: always the mounts of the current profile on this host
       var localTab = addTab('Mounts');
       localTab.button.click();
-      renderCurrentProfileMounts(localTab.page, providerTypes, currentMounts);
+      var localMountEditor = renderCurrentProfileMounts(localTab.page, providerTypes, currentMounts);
 
       // transparent outcome of the administration probes (local host and every 'ujmw' mount)
       var probeSection = el('div', 'admin-section');
@@ -1704,7 +1783,11 @@
         var reportLocal = addProbeLine('This host');
         probeAdministration(localAdmin).then(function (result) {
           reportLocal(result);
-          if (result.name) { renderProviderSetup(localTab.page, localAdmin, statusLine, cleanups); }
+          if (result.name) {
+            renderProviderSetup(localTab.page, localAdmin, statusLine, cleanups, function () {
+              api.providerTypes().then(localMountEditor.setProviderTypes).catch(function () { });
+            });
+          }
         });
       } else {
         probeList.appendChild(el('div', 'admin-probe admin-hint', 'This host: administration not available'));
@@ -1725,8 +1808,8 @@
           if (!result.name) { return; }
           var tab = addTab('Mounts (@' + result.name + ')');
           tab.button.title = m.mountPath + ' \u2192 ' + url;
-          renderProfileMounts(tab.page, remoteAdmin, statusLine);
-          renderProviderSetup(tab.page, remoteAdmin, statusLine, cleanups);
+          var remoteMounts = renderProfileMounts(tab.page, remoteAdmin, statusLine);
+          renderProviderSetup(tab.page, remoteAdmin, statusLine, cleanups, remoteMounts.reloadProviderTypes);
         });
       });
     }).catch(function (err) { statusLine.textContent = 'Error: ' + err.message; });
@@ -1740,7 +1823,8 @@
     var section = el('div', 'admin-section');
     section.appendChild(el('h4', null, 'Mounts (profile: ' + (state.hostInfo ? state.hostInfo.profileId : '') + ')'));
     var mountPoints = copyMountPoints(currentMounts);
-    section.appendChild(buildMountEditor(providerTypes, mountPoints));
+    var editor = buildMountEditor(providerTypes, mountPoints);
+    section.appendChild(editor);
     var errorLine = el('div', 'error-list');
     var save = el('button', 'primary', 'Save mounts');
     var saving = false;
@@ -1758,6 +1842,7 @@
     section.appendChild(save);
     section.appendChild(errorLine);
     host.appendChild(section);
+    return editor;
   }
 
   // mounts of any profile of an administrated backend
@@ -1779,13 +1864,17 @@
     section.appendChild(errorLine);
     host.appendChild(section);
 
+    var editor = null;
+
     loadButton.onclick = function () {
       errorLine.textContent = '';
       editorHost.innerHTML = '';
+      editor = null;
       var profileId = profileInput.value;
       Promise.all([admin('GetProviderTypes', {}), admin('GetMountPoints', { profileId: profileId })]).then(function (results) {
         var mountPoints = copyMountPoints(results[1]);
-        editorHost.appendChild(buildMountEditor(results[0] || [], mountPoints));
+        editor = buildMountEditor(results[0] || [], mountPoints);
+        editorHost.appendChild(editor);
         var save = el('button', 'primary', 'Save mounts of "' + profileId + '"');
         save.onclick = function () {
           errorLine.textContent = '';
@@ -1798,10 +1887,25 @@
       }).catch(function (err) { errorLine.textContent = err.message; });
     };
     loadButton.click();
+
+    return {
+      reloadProviderTypes: function () {
+        admin('GetProviderTypes', {}).then(function (providerTypes) {
+          if (editor) { editor.setProviderTypes(providerTypes); }
+        }).catch(function () { });
+      }
+    };
   }
 
   // provider setup (currently: OneDrive connections) of an administrated backend
-  function renderProviderSetup(host, admin, statusLine, cleanups) {
+  var oneDriveHowToUrl = 'https://github.com/KornSW/AbstractFileSystem/blob/master/doc/onedrive-setup-walkthrough.md#part-1-entra-id-app-registration-every-click';
+  var oneDriveDefaultScopes = 'Files.ReadWrite.All User.Read offline_access';
+
+  function renderProviderSetup(host, admin, statusLine, cleanups, onConnectionsChanged) {
+    function connectionsChanged() {
+      refresh();
+      if (onConnectionsChanged) { onConnectionsChanged(); }
+    }
     var pollTimer = null;
     function stopPolling() { if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; } }
     cleanups.push(stopPolling);
@@ -1820,10 +1924,12 @@
 
     function refresh() {
       admin('GetOneDriveConnections', {}).then(function (connections) {
-        table.innerHTML = '<tr><th>Id</th><th>Mode</th><th>Tenant / Client</th><th>Status</th><th></th></tr>';
+        table.innerHTML = '<tr><th>Connection</th><th>Mode</th><th>Tenant / Client</th><th>Status</th><th></th></tr>';
         (connections || []).forEach(function (c) {
           var tr = document.createElement('tr');
-          tr.appendChild(el('td', null, c.connectionId + (c.displayName && c.displayName !== c.connectionId ? ' (' + c.displayName + ')' : '')));
+          var nameCell = el('td', null, c.displayName || c.connectionId);
+          nameCell.title = 'Id: ' + c.connectionId;
+          tr.appendChild(nameCell);
           tr.appendChild(el('td', null, c.authMode));
           tr.appendChild(el('td', null, c.tenantId + ' / ' + c.clientId));
           var statusCell = el('td', null, c.status + (c.statusMessage ? ': ' + c.statusMessage : ''));
@@ -1855,10 +1961,10 @@
           var del = el('button', 'danger', '\u2715');
           del.title = 'Delete connection';
           del.onclick = function () {
-            if (!confirm('Delete the connection "' + c.connectionId + '" including its tokens?')) { return; }
+            if (!confirm('Delete the connection "' + (c.displayName || c.connectionId) + '" including its tokens?')) { return; }
             admin('DeleteOneDriveConnection', { connectionId: c.connectionId }).then(function (error) {
               if (error) { errorLine.textContent = error; }
-              refresh();
+              connectionsChanged();
             }).catch(function (err) { errorLine.textContent = err.message; });
           };
           actions.appendChild(del);
@@ -1868,23 +1974,47 @@
       }).catch(function (err) { errorLine.textContent = err.message; });
     }
 
+    var activeForm = null;
+
     function editConnection(existing) {
+      // only one edit form at a time (a second click on 'Edit' / '+ Add connection' replaces it)
+      if (activeForm) { activeForm.remove(); }
       var form = el('div', 'admin-form');
+      activeForm = form;
       var grid = el('div', 'mount-settings');
       form.appendChild(grid);
       var c = existing || { connectionId: '', displayName: '', authMode: 'Delegated', tenantId: 'common', clientId: '', scopes: '' };
-      var idInput = labeledInput(grid, 'Connection id', c.connectionId, 'e.g. main');
-      if (existing) { idInput.disabled = true; }
-      var nameInput = labeledInput(grid, 'Display name', c.displayName, '');
-      grid.appendChild(el('label', null, 'Auth mode'));
+      // the connection id is technical (generated by the backend) - the user only sees the display name
+      var nameInput = labeledInput(grid, 'Display name', c.displayName, 'e.g. My OneDrive');
+      grid.appendChild(el('label', null, 'Client id'));
+      var clientRow = el('div', 'input-with-info');
+      var clientInput = el('input');
+      clientInput.value = c.clientId || '';
+      clientInput.placeholder = 'application (client) id of the Entra app registration (GUID)';
+      clientRow.appendChild(clientInput);
+      var howTo = el('a', 'info-link', 'ⓘ');
+      howTo.href = oneDriveHowToUrl;
+      howTo.target = '_blank';
+      howTo.rel = 'noopener noreferrer';
+      howTo.title = 'How to create the app registration (opens the walkthrough on GitHub)';
+      clientRow.appendChild(howTo);
+      grid.appendChild(clientRow);
+
+      // everything else has suitable defaults -> collapsed
+      var advanced = el('details', 'admin-advanced');
+      advanced.appendChild(el('summary', null, 'Advanced settings'));
+      var advancedGrid = el('div', 'mount-settings');
+      advanced.appendChild(advancedGrid);
+      form.appendChild(advanced);
+      advancedGrid.appendChild(el('label', null, 'Auth mode'));
       var modeSelect = el('select');
       ['Delegated', 'AppOnly'].forEach(function (m) { var o = el('option', null, m); o.value = m; modeSelect.appendChild(o); });
       modeSelect.value = c.authMode || 'Delegated';
-      grid.appendChild(modeSelect);
-      var tenantInput = labeledInput(grid, 'Tenant id', c.tenantId, 'common / organizations / consumers / tenant GUID');
-      var clientInput = labeledInput(grid, 'Client id', c.clientId, 'application (client) id (GUID)');
-      var secretInput = labeledInput(grid, 'Client secret', '', existing && existing.hasClientSecret ? '(unchanged)' : 'only for AppOnly', 'password');
-      var scopesInput = labeledInput(grid, 'Scopes', c.scopes, 'Files.ReadWrite.All User.Read offline_access');
+      advancedGrid.appendChild(modeSelect);
+      var tenantInput = labeledInput(advancedGrid, 'Tenant id', c.tenantId, 'common / organizations / consumers / tenant GUID');
+      var secretInput = labeledInput(advancedGrid, 'Client secret', '', existing && existing.hasClientSecret ? '(unchanged)' : 'only for AppOnly', 'password');
+      var scopesInput = labeledInput(advancedGrid, 'Scopes', c.scopes || oneDriveDefaultScopes, oneDriveDefaultScopes);
+      modeSelect.onchange = function () { if (modeSelect.value === 'AppOnly') { advanced.open = true; } };
       var formError = el('div', 'error-list');
       form.appendChild(formError);
       var saveButton = el('button', 'primary', 'Save connection');
@@ -1896,17 +2026,17 @@
         formError.textContent = '';
         admin('SaveOneDriveConnection', {
           connection: {
-            connectionId: idInput.value, displayName: nameInput.value, authMode: modeSelect.value,
+            connectionId: c.connectionId, displayName: nameInput.value, authMode: modeSelect.value,
             tenantId: tenantInput.value, clientId: clientInput.value, clientSecret: secretInput.value, scopes: scopesInput.value
           }
         }).then(function (error) {
           if (error) { formError.textContent = error; return; }
           form.remove();
-          refresh();
+          connectionsChanged();
         }).catch(function (err) { formError.textContent = err.message; });
       };
       section.insertBefore(form, loginBox);
-      idInput.focus();
+      nameInput.focus();
     }
 
     function startLogin(connectionId) {
@@ -2053,6 +2183,7 @@
     $('btnNewFolder').onclick = newFolder;
     $('btnUpload').onclick = function () { $('uploadInput').click(); };
     $('btnMounts').onclick = showMountsDialog;
+    document.addEventListener('click', onExternalLinkClick, true);
     $('btnViewDetails').onclick = function () { setViewMode('details'); $('listPane').focus(); };
     $('btnViewThumbs').onclick = function () { setViewMode('thumbs'); $('listPane').focus(); };
     $('listPane').addEventListener('wheel', onListWheel, { passive: false });

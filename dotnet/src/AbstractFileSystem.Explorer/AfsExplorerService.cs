@@ -673,6 +673,36 @@ namespace System.IO.Abstraction.Explorer {
       return this.InvokeShell(paths, (AfsShellItem[] items) => _ShellProvider.TryCopyToClipboard(items));
     }
 
+    /// <summary>
+    /// Opens an (absolute http/https) URL in the default browser of the operating system.
+    /// </summary>
+    public AfsExplorerOperationResult OpenExternalUrl(string url) {
+
+      AfsExplorerOperationResultBuilder result = new AfsExplorerOperationResultBuilder();
+
+      try {
+
+        Uri uri;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)) {
+          throw new ArgumentException("Only absolute http/https URLs can be opened.");
+        }
+
+        if (_ShellProvider.TryOpenExternalUrl(uri.AbsoluteUri)) {
+          result.AddSuccess(string.Empty);
+          result.SetAction(AfsExplorerOperationResultBuilder.ActionHandled);
+        }
+        else {
+          result.AddError(string.Empty, new NotSupportedException("This operation is not supported by the current host."));
+        }
+
+      }
+      catch (Exception ex) {
+        result.AddError(string.Empty, ex);
+      }
+
+      return result.Build();
+    }
+
     private AfsExplorerOperationResult InvokeShell(string[] paths, Func<AfsShellItem[], bool> operation) {
 
       AfsExplorerOperationResultBuilder result = new AfsExplorerOperationResultBuilder();

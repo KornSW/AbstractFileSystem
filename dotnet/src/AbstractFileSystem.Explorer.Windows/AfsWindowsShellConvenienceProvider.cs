@@ -82,6 +82,9 @@ namespace System.IO.Abstraction.Explorer.Windows {
       hostInfo.SupportsClipboardFiles = (_UiThreadInvoker != null);
       hostInfo.SupportsNativeDragOut = (_UiThreadInvoker != null);
 
+      // only an interactive desktop (with UI thread) has a user in front of the default browser
+      hostInfo.SupportsOpenExternalUrl = (_UiThreadInvoker != null);
+
     }
 
     #region " Icons "
@@ -295,11 +298,18 @@ namespace System.IO.Abstraction.Explorer.Windows {
 
     private byte[] ConvertBitmapToPng(Bitmap source, int sizePx) {
 
-      using (Bitmap scaled = new Bitmap(sizePx, sizePx, PixelFormat.Format32bppArgb)) {
+      // icons are only scaled down, never up: the UI recognizes low-resolution icons by their
+      // natural size and shows them unscaled (on top of a large generic symbol) instead of blurred
+      int targetSize = Math.Min(sizePx, Math.Max(source.Width, source.Height));
+      if (targetSize < 1) {
+        targetSize = sizePx;
+      }
+
+      using (Bitmap scaled = new Bitmap(targetSize, targetSize, PixelFormat.Format32bppArgb)) {
 
         using (Graphics graphics = Graphics.FromImage(scaled)) {
           graphics.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-          graphics.DrawImage(source, 0, 0, sizePx, sizePx);
+          graphics.DrawImage(source, 0, 0, targetSize, targetSize);
         }
 
         using (MemoryStream stream = new MemoryStream()) {
@@ -705,6 +715,27 @@ namespace System.IO.Abstraction.Explorer.Windows {
 
       ProcessStartInfo startInfo = new ProcessStartInfo("explorer.exe", "/select,\"" + item.LocalPath + "\"");
       startInfo.UseShellExecute = false;
+      Process.Start(startInfo);
+
+      return true;
+    }
+
+    /// <summary>
+    /// Opens the URL in the default browser (only for interactive desktop hosts).
+    /// </summary>
+    public override bool TryOpenExternalUrl(string url) {
+
+      Uri uri;
+      if (_UiThreadInvoker == null || !Uri.TryCreate(url, UriKind.Absolute, out uri)) {
+        return false;
+      }
+
+      if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) {
+        return false;
+      }
+
+      ProcessStartInfo startInfo = new ProcessStartInfo(uri.AbsoluteUri);
+      startInfo.UseShellExecute = true;
       Process.Start(startInfo);
 
       return true;
