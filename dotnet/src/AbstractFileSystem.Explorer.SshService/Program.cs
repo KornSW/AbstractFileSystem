@@ -144,6 +144,14 @@ namespace System.IO.Abstraction.Explorer.SshService {
 				registry.Register(new AfsOneDriveRepositoryProviderFactory(oneDriveConnectionManager));
 			}
 
+			if (config.GetValue<bool>("AfsExplorer:EnableFtp", true)) {
+				AfsRemoteConnectionManager remoteConnectionManager = new AfsRemoteConnectionManager(
+					secretStoreDirectory, new AfsDataProtectionSecretProtector(dataProtectionProvider)
+				);
+				registry.Register(new AfsRemoteRepositoryProviderFactory(remoteConnectionManager, AfsRemoteConnectionManager.ProtocolFtp));
+				registry.Register(new AfsRemoteRepositoryProviderFactory(remoteConnectionManager, AfsRemoteConnectionManager.ProtocolSftp));
+			}
+
 			string displayName = config.GetValue<string>("AfsExplorer:DisplayName");
 			if (string.IsNullOrWhiteSpace(displayName)) {
 				displayName = "AFS-Explorer";

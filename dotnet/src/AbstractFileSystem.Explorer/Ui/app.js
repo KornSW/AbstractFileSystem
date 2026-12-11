@@ -1784,7 +1784,9 @@
         probeAdministration(localAdmin).then(function (result) {
           reportLocal(result);
           if (result.name) {
-            renderProviderSetup(localTab.page, localAdmin, statusLine, cleanups, function () {
+            var localOneDriveTab = addTab('OneDrive connections');
+            var localRemoteTab = addTab('FTP / SFTP connections');
+            renderProviderSetup(localOneDriveTab.page, localRemoteTab.page, localAdmin, statusLine, cleanups, function () {
               api.providerTypes().then(localMountEditor.setProviderTypes).catch(function () { });
             });
           }
@@ -1809,7 +1811,11 @@
           var tab = addTab('Mounts (@' + result.name + ')');
           tab.button.title = m.mountPath + ' \u2192 ' + url;
           var remoteMounts = renderProfileMounts(tab.page, remoteAdmin, statusLine);
-          renderProviderSetup(tab.page, remoteAdmin, statusLine, cleanups, remoteMounts.reloadProviderTypes);
+          var remoteOneDriveTab = addTab('OneDrive connections (@' + result.name + ')');
+          var remoteRemoteTab = addTab('FTP / SFTP connections (@' + result.name + ')');
+          remoteOneDriveTab.button.title = tab.button.title;
+          remoteRemoteTab.button.title = tab.button.title;
+          renderProviderSetup(remoteOneDriveTab.page, remoteRemoteTab.page, remoteAdmin, statusLine, cleanups, remoteMounts.reloadProviderTypes);
         });
       });
     }).catch(function (err) { statusLine.textContent = 'Error: ' + err.message; });
@@ -1901,7 +1907,7 @@
   var oneDriveHowToUrl = 'https://github.com/KornSW/AbstractFileSystem/blob/master/doc/onedrive-setup-walkthrough.md#part-1-entra-id-app-registration-every-click';
   var oneDriveDefaultScopes = 'Files.ReadWrite.All User.Read offline_access';
 
-  function renderProviderSetup(host, admin, statusLine, cleanups, onConnectionsChanged) {
+  function renderProviderSetup(host, remoteConnectionHost, admin, statusLine, cleanups, onConnectionsChanged) {
     function connectionsChanged() {
       refresh();
       if (onConnectionsChanged) { onConnectionsChanged(); }
@@ -1911,7 +1917,7 @@
     cleanups.push(stopPolling);
 
     var section = el('div', 'admin-section');
-    section.appendChild(el('h4', null, 'Provider setup: OneDrive connections'));
+    section.appendChild(el('h4', null, 'OneDrive connections'));
     var table = el('table', 'mounts');
     section.appendChild(table);
     var addButton = el('button', null, '+ Add connection');
@@ -2076,6 +2082,230 @@
     }
 
     addButton.onclick = function () { editConnection(null); };
+    refresh();
+    renderRemoteConnectionSetup(remoteConnectionHost, admin, statusLine, onConnectionsChanged);
+  }
+
+  // provider setup: FTP/FTPS and SFTP connections (optional - older backends without these methods hide the section)
+  function renderRemoteConnectionSetup(host, admin, statusLine, onConnectionsChanged) {
+    var section = el('div', 'admin-section');
+    section.appendChild(el('h4', null, 'FTP / FTPS / SFTP connections'));
+    var table = el('table', 'mounts');
+    section.appendChild(table);
+    var addFtp = el('button', null, '+ Add FTP/FTPS connection');
+    var addSftp = el('button', null, '+ Add SFTP connection');
+    section.appendChild(addFtp);
+    section.appendChild(addSftp);
+    var errorLine = el('div', 'error-list');
+    section.appendChild(errorLine);
+    host.appendChild(section);
+
+    function connectionsChanged() {
+      refresh();
+      if (onConnectionsChanged) { onConnectionsChanged(); }
+    }
+
+    function refresh() {
+      admin('GetRemoteConnections', {}).then(function (connections) {
+        table.innerHTML = '<tr><th>Connection</th><th>Protocol</th><th>Server</th><th>User</th><th></th></tr>';
+        (connections || []).forEach(function (c) {
+          var tr = document.createElement('tr');
+          var nameCell = el('td', null, c.displayName || c.connectionId);
+          nameCell.title = 'Id: ' + c.connectionId;
+          tr.appendChild(nameCell);
+          var protocolText = c.protocol === 'sftp' ? 'SFTP' : (c.encryption === 'None' ? 'FTP (unencrypted)' : 'FTPS (' + c.encryption + ')');
+          tr.appendChild(el('td', null, protocolText));
+          tr.appendChild(el('td', null, c.host + (c.port ? ':' + c.port : '')));
+          tr.appendChild(el('td', null, c.userName || '(anonymous)'));
+          var actions = el('td', 'admin-actions');
+          var edit = el('button', null, 'Edit');
+          edit.onclick = function () { editConnection(c); };
+          actions.appendChild(edit);
+          var test = el('button', null, 'Test');
+          test.onclick = function () {
+            var rootPath = prompt('Directory to list for the test:', '/');
+            if (rootPath === null) { return; }
+            errorLine.textContent = 'Testing\u2026';
+            admin('TestRemoteConnection', { connectionId: c.connectionId, rootPath: rootPath }).then(function (d) {
+              errorLine.textContent = '';
+              statusLine.textContent = 'Test OK: ' + d;
+            }).catch(function (err) { errorLine.textContent = err.message; });
+          };
+          actions.appendChild(test);
+          var del = el('button', 'danger', '\u2715');
+          del.title = 'Delete connection';
+          del.onclick = function () {
+            if (!confirm('Delete the connection "' + (c.displayName || c.connectionId) + '" including its secrets?')) { return; }
+            admin('DeleteRemoteConnection', { connectionId: c.connectionId }).then(function (error) {
+              if (error) { errorLine.textContent = error; }
+              connectionsChanged();
+            }).catch(function (err) { errorLine.textContent = err.message; });
+          };
+          actions.appendChild(del);
+          tr.appendChild(actions);
+          table.appendChild(tr);
+        });
+      }).catch(function () {
+        // the backend does not offer FTP/SFTP connections (convention: optional feature)
+        section.remove();
+        host.appendChild(el('div', 'admin-hint', 'FTP / SFTP connections are not available on this backend.'));
+      });
+    }
+
+    function selectInput(grid, label, values, value) {
+      grid.appendChild(el('label', null, label));
+      var select = el('select');
+      values.forEach(function (v) { var o = el('option', null, v); o.value = v; select.appendChild(o); });
+      select.value = value || values[0];
+      grid.appendChild(select);
+      return select;
+    }
+
+    function checkboxInput(grid, label, checked) {
+      grid.appendChild(el('label', null, label));
+      var box = el('input');
+      box.type = 'checkbox';
+      box.checked = !!checked;
+      grid.appendChild(box);
+      return box;
+    }
+
+    var activeForm = null;
+
+    function editConnection(existing, protocol) {
+      if (activeForm) { activeForm.remove(); }
+      var c = existing || {
+        connectionId: '', displayName: '', protocol: protocol, host: '', port: 0, userName: '',
+        timeoutSeconds: 30, maxConnections: 4, encryption: 'Explicit', allowUnencrypted: false,
+        dataConnectionMode: 'AutoPassive', dataChannelProtection: 'Private', tlsProtocols: 'Tls12AndTls13',
+        certificateValidation: 'System', serverCertificateThumbprint: '', allowInsecureCertificate: false,
+        listingParser: 'Auto', encoding: 'UTF8', authentication: 'Password', hostKeyFingerprint: '', keepAliveSeconds: 30
+      };
+      var isSftp = (c.protocol === 'sftp');
+      var form = el('div', 'admin-form');
+      activeForm = form;
+      form.appendChild(el('div', 'admin-hint', isSftp ? 'SFTP connection (SSH)' : 'FTP / FTPS connection'));
+      var grid = el('div', 'mount-settings');
+      form.appendChild(grid);
+
+      // the essentials - everything else has secure defaults
+      var nameInput = labeledInput(grid, 'Display name', c.displayName, isSftp ? 'e.g. Backup server' : 'e.g. Web hosting');
+      var hostInput = labeledInput(grid, 'Host', c.host, 'server name or IP address');
+      var userInput = labeledInput(grid, 'User name', c.userName, isSftp ? '' : 'empty = anonymous');
+      var passwordInput = labeledInput(grid, 'Password', '', existing && existing.hasPassword ? '(unchanged)' : '', 'password');
+
+      var fingerprintInput = null;
+      if (isSftp) {
+        grid.appendChild(el('label', null, 'Host key fingerprint'));
+        var fingerprintRow = el('div', 'input-with-info');
+        fingerprintInput = el('input');
+        fingerprintInput.value = c.hostKeyFingerprint || '';
+        fingerprintInput.placeholder = 'SHA256:... (use \'Fetch\' and verify it with the server admin)';
+        fingerprintRow.appendChild(fingerprintInput);
+        var probeButton = el('button', null, 'Fetch\u2026');
+        probeButton.title = 'Reads the host key from the server - confirm it only if it matches the expected fingerprint';
+        fingerprintRow.appendChild(probeButton);
+        grid.appendChild(fingerprintRow);
+        probeButton.onclick = function () {
+          formError.textContent = 'Reading host key\u2026';
+          admin('ProbeSftpHostKey', { host: hostInput.value, port: parseInt(portInput.value, 10) || 0 }).then(function (fingerprint) {
+            formError.textContent = '';
+            if (confirm('The server presents the host key\n\n' + fingerprint + '\n\nTrust this key? (compare it with the fingerprint provided by the server admin)')) {
+              fingerprintInput.value = fingerprint;
+            }
+          }).catch(function (err) { formError.textContent = err.message; });
+        };
+      }
+
+      var advanced = el('details', 'admin-advanced');
+      advanced.appendChild(el('summary', null, 'Advanced settings'));
+      var advancedGrid = el('div', 'mount-settings');
+      advanced.appendChild(advancedGrid);
+      form.appendChild(advanced);
+
+      var portInput = labeledInput(advancedGrid, 'Port', c.port ? String(c.port) : '', isSftp ? '22' : '21 (990 for implicit FTPS)');
+      var clearPasswordBox = checkboxInput(advancedGrid, 'Remove stored password', false);
+      var timeoutInput = labeledInput(advancedGrid, 'Timeout (seconds)', String(c.timeoutSeconds || 30), '30');
+      var maxConnectionsInput = labeledInput(advancedGrid, 'Max. parallel connections', String(c.maxConnections || 4), '4');
+
+      var fields = {};
+      if (isSftp) {
+        fields.authentication = selectInput(advancedGrid, 'Authentication', ['Password', 'PrivateKey', 'PrivateKeyAndPassword', 'KeyboardInteractive'], c.authentication);
+        advancedGrid.appendChild(el('label', null, 'Private key'));
+        fields.privateKey = el('textarea');
+        fields.privateKey.rows = 4;
+        fields.privateKey.placeholder = existing && existing.hasPrivateKey ? '(unchanged)' : '-----BEGIN OPENSSH PRIVATE KEY----- ...';
+        advancedGrid.appendChild(fields.privateKey);
+        fields.passphrase = labeledInput(advancedGrid, 'Key passphrase', '', 'only together with a new key', 'password');
+        fields.keepAlive = labeledInput(advancedGrid, 'Keep-alive (seconds)', String(c.keepAliveSeconds), '30 (0 = off)');
+        fields.authentication.onchange = function () { advanced.open = true; };
+      } else {
+        fields.encryption = selectInput(advancedGrid, 'Encryption', ['Explicit', 'Implicit', 'ExplicitIfAvailable', 'None'], c.encryption);
+        fields.allowUnencrypted = checkboxInput(advancedGrid, 'Allow unencrypted (insecure!)', c.allowUnencrypted);
+        fields.dataConnectionMode = selectInput(advancedGrid, 'Data connection', ['AutoPassive', 'Passive', 'Active'], c.dataConnectionMode);
+        fields.dataChannelProtection = selectInput(advancedGrid, 'Data channel protection', ['Private', 'Clear'], c.dataChannelProtection);
+        fields.tlsProtocols = selectInput(advancedGrid, 'TLS versions', ['Tls12AndTls13', 'Tls12', 'Tls13'], c.tlsProtocols);
+        fields.certificateValidation = selectInput(advancedGrid, 'Certificate validation', ['System', 'Pinned', 'AcceptAny'], c.certificateValidation);
+        fields.thumbprint = labeledInput(advancedGrid, 'Pinned certificate (SHA-256)', c.serverCertificateThumbprint, 'only for \'Pinned\'');
+        fields.allowInsecureCertificate = checkboxInput(advancedGrid, 'Allow \'AcceptAny\' (insecure!)', c.allowInsecureCertificate);
+        fields.clientCertificate = labeledInput(advancedGrid, 'Client certificate (PFX, base64)', '', existing && existing.hasClientCertificate ? '(unchanged)' : 'optional');
+        fields.clientCertificatePassword = labeledInput(advancedGrid, 'Client certificate password', '', '', 'password');
+        fields.clearClientCertificate = checkboxInput(advancedGrid, 'Remove stored client certificate', false);
+        fields.listingParser = selectInput(advancedGrid, 'Listing parser', ['Auto', 'Mlsd', 'Unix', 'Windows'], c.listingParser);
+        fields.encoding = selectInput(advancedGrid, 'Encoding', ['UTF8', 'Latin1'], c.encoding);
+        fields.encryption.onchange = function () { if (fields.encryption.value === 'Implicit' && !portInput.value) { portInput.placeholder = '990'; } };
+      }
+
+      var formError = el('div', 'error-list');
+      form.appendChild(formError);
+      var saveButton = el('button', 'primary', 'Save connection');
+      var cancelButton = el('button', null, 'Cancel');
+      form.appendChild(saveButton);
+      form.appendChild(cancelButton);
+      cancelButton.onclick = function () { form.remove(); };
+
+      saveButton.onclick = function () {
+        formError.textContent = '';
+        var connection = {
+          connectionId: c.connectionId, displayName: nameInput.value, protocol: c.protocol,
+          host: hostInput.value, port: parseInt(portInput.value, 10) || 0, userName: userInput.value,
+          password: passwordInput.value, clearPassword: clearPasswordBox.checked,
+          timeoutSeconds: parseInt(timeoutInput.value, 10) || 30, maxConnections: parseInt(maxConnectionsInput.value, 10) || 4
+        };
+        if (isSftp) {
+          connection.hostKeyFingerprint = fingerprintInput.value;
+          connection.authentication = fields.authentication.value;
+          connection.privateKey = fields.privateKey.value;
+          connection.privateKeyPassphrase = fields.passphrase.value;
+          connection.keepAliveSeconds = parseInt(fields.keepAlive.value, 10) || 0;
+        } else {
+          connection.encryption = fields.encryption.value;
+          connection.allowUnencrypted = fields.allowUnencrypted.checked;
+          connection.dataConnectionMode = fields.dataConnectionMode.value;
+          connection.dataChannelProtection = fields.dataChannelProtection.value;
+          connection.tlsProtocols = fields.tlsProtocols.value;
+          connection.certificateValidation = fields.certificateValidation.value;
+          connection.serverCertificateThumbprint = fields.thumbprint.value;
+          connection.allowInsecureCertificate = fields.allowInsecureCertificate.checked;
+          connection.clientCertificatePfxBase64 = fields.clientCertificate.value;
+          connection.clientCertificatePassword = fields.clientCertificatePassword.value;
+          connection.clearClientCertificate = fields.clearClientCertificate.checked;
+          connection.listingParser = fields.listingParser.value;
+          connection.encoding = fields.encoding.value;
+        }
+        admin('SaveRemoteConnection', { connection: connection }).then(function (error) {
+          if (error) { formError.textContent = error; advanced.open = true; return; }
+          form.remove();
+          connectionsChanged();
+        }).catch(function (err) { formError.textContent = err.message; });
+      };
+
+      section.insertBefore(form, errorLine);
+      nameInput.focus();
+    }
+
+    addFtp.onclick = function () { editConnection(null, 'ftp'); };
+    addSftp.onclick = function () { editConnection(null, 'sftp'); };
     refresh();
   }
 

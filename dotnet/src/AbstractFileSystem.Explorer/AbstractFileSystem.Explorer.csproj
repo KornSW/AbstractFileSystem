@@ -34,6 +34,7 @@
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.Explorer.Contract\AbstractFileSystem.Explorer.Contract.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.OneDriveConnector.net10.0\AbstractFileSystem.OneDriveConnector.net10.0.csproj" />
+    <ProjectReference Include="..\AbstractFileSystem.FtpConnector\AbstractFileSystem.FtpConnector.net10.0.csproj" />
   </ItemGroup>
 
   <ItemGroup>

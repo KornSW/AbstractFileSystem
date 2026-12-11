@@ -42,6 +42,7 @@ namespace System.IO.Abstraction.Explorer.Desktop {
         );
 
         AfsOneDriveConnectionManager oneDriveConnectionManager = new AfsOneDriveConnectionManager(settingsDirectory, secretProtector);
+        AfsRemoteConnectionManager remoteConnectionManager = new AfsRemoteConnectionManager(settingsDirectory, secretProtector);
 
         _AspApplication = new WebViewAspNetCoreAdapter(
           Assembly.GetExecutingAssembly(),
@@ -63,6 +64,7 @@ namespace System.IO.Abstraction.Explorer.Desktop {
               // the in-memory pipeline is not reachable from the network -> no token required
               // (remote backends are administrated via their 'ujmw' mounts)
               options.OneDriveConnectionManager = oneDriveConnectionManager;
+              options.RemoteConnectionManager = remoteConnectionManager;
               options.BackendAdministration.IsEnabled = true;
               options.BackendAdministration.IsTrustedHost = true;
             });

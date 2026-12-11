@@ -322,6 +322,33 @@ namespace System.IO.Abstraction.Explorer {
     /// </summary>
     string TestOneDriveConnection(string connectionId, string driveSelector);
 
+    /// <summary>
+    /// Returns all FTP/FTPS and SFTP connections (without secrets).
+    /// </summary>
+    AfsRemoteConnectionInfo[] GetRemoteConnections();
+
+    /// <summary>
+    /// Creates or updates an FTP/FTPS or SFTP connection (empty secrets keep the stored ones).
+    /// Returns an empty string on success, otherwise an error message.
+    /// </summary>
+    string SaveRemoteConnection(AfsRemoteConnectionInfo connection);
+
+    /// <summary>
+    /// Deletes an FTP/FTPS or SFTP connection (including its secrets). Returns an empty string on success, otherwise an error message.
+    /// </summary>
+    string DeleteRemoteConnection(string connectionId);
+
+    /// <summary>
+    /// Tests a stored connection by listing the given directory. Returns a description of the server (throws on failure).
+    /// </summary>
+    string TestRemoteConnection(string connectionId, string rootPath);
+
+    /// <summary>
+    /// Connects to an SSH server WITHOUT authentication and returns its host key fingerprint ('SHA256:...').
+    /// The fingerprint has to be confirmed by the user before it is saved as 'HostKeyFingerprint'.
+    /// </summary>
+    string ProbeSftpHostKey(string host, int port);
+
   }
 
 }

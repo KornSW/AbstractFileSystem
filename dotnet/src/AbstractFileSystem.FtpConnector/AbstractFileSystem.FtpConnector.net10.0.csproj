@@ -14,11 +14,16 @@
     <Copyright>KornSW</Copyright>
   </PropertyGroup>
 
-  <!--
-    Package references (FluentFTP, SSH.NET) are added as soon as NuGet is reachable from the build environment:
-    <PackageReference Include="FluentFTP" Version="52.1.0" />
-    <PackageReference Include="SSH.NET" Version="2024.2.0" />
-  -->
+  <ItemGroup>
+    <PackageReference Include="FluentFTP" Version="55.1.0" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs">
+      <Link>%28import from GitHub%29\Minimatcher.cs</Link>
+    </Compile>
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />

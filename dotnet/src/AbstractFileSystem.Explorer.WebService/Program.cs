@@ -57,6 +57,7 @@ namespace System.IO.Abstraction.Explorer.WebService {
       keyRingDirectory.Create();
 
       bool enableOneDrive = config.GetValue<bool>("AfsExplorer:EnableOneDrive", true);
+      bool enableRemoteConnections = config.GetValue<bool>("AfsExplorer:EnableFtp", true);
 
       bool enableAdministration = config.GetValue<bool>("AfsExplorer:Administration:Enabled", true);
       string requiredApiPermission = config.GetValue<string>("AfsExplorer:Administration:RequiredApiPermission");
@@ -90,6 +91,13 @@ namespace System.IO.Abstraction.Explorer.WebService {
         );
       }
 
+      AfsRemoteConnectionManager remoteConnectionManager = null;
+      if (enableRemoteConnections) {
+        remoteConnectionManager = new AfsRemoteConnectionManager(
+          secretStoreDirectory, new AfsDataProtectionSecretProtector(dataProtectionProvider)
+        );
+      }
+
       builder.Services.AddAfsExplorer((AfsExplorerOptions options) => {
 
         options.HostKind = "WebService";
@@ -109,6 +117,7 @@ namespace System.IO.Abstraction.Explorer.WebService {
         options.ProviderFactories.Add(new AfsUjmwRepositoryProviderFactory());
 
         options.OneDriveConnectionManager = oneDriveConnectionManager;
+        options.RemoteConnectionManager = remoteConnectionManager;
         options.BackendAdministration.IsEnabled = enableAdministration;
         options.BackendAdministration.IsTrustedHost = false;
         options.BackendAdministration.RequiredApiPermission = requiredApiPermission;

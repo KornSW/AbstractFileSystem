@@ -95,9 +95,10 @@ namespace System.IO.Abstraction.Explorer {
     private IAfsExplorerApplicationHost _ApplicationHost;
     private AfsBackendAdministrationSettings _Settings;
     private AfsOneDriveConnectionManager _ConnectionManager;
+    private AfsRemoteConnectionManager _RemoteConnectionManager;
 
     /// <summary>
-    /// Creates the service.
+    /// Creates the service (without FTP/SFTP integration).
     /// </summary>
     /// <param name="connectionManager">Can be null, if the OneDrive integration is not enabled.</param>
     public AfsBackendAdministrationService(
@@ -105,11 +106,26 @@ namespace System.IO.Abstraction.Explorer {
       IAfsExplorerApplicationHost applicationHost,
       AfsBackendAdministrationSettings settings,
       AfsOneDriveConnectionManager connectionManager
+    ) : this(sessionManager, applicationHost, settings, connectionManager, null) {
+    }
+
+    /// <summary>
+    /// Creates the service.
+    /// </summary>
+    /// <param name="connectionManager">Can be null, if the OneDrive integration is not enabled.</param>
+    /// <param name="remoteConnectionManager">Can be null, if the FTP/SFTP integration is not enabled.</param>
+    public AfsBackendAdministrationService(
+      AfsExplorerSessionManager sessionManager,
+      IAfsExplorerApplicationHost applicationHost,
+      AfsBackendAdministrationSettings settings,
+      AfsOneDriveConnectionManager connectionManager,
+      AfsRemoteConnectionManager remoteConnectionManager
     ) {
       _SessionManager = sessionManager;
       _ApplicationHost = applicationHost;
       _Settings = settings;
       _ConnectionManager = connectionManager;
+      _RemoteConnectionManager = remoteConnectionManager;
     }
 
     /// <summary>
@@ -220,6 +236,55 @@ namespace System.IO.Abstraction.Explorer {
       AfsOneDriveConnector connector = new AfsOneDriveConnector(tokenSource, driveSelector, string.Empty, null, null);
 
       return connector.GetDriveDescription();
+    }
+
+    private AfsRemoteConnectionManager RequireRemoteConnectionManager() {
+
+      if (_RemoteConnectionManager == null) {
+        throw new InvalidOperationException("The FTP/SFTP integration is not enabled on this backend.");
+      }
+
+      return _RemoteConnectionManager;
+    }
+
+    public AfsRemoteConnectionInfo[] GetRemoteConnections() {
+
+      this.EnsureAuthorized();
+
+      if (_RemoteConnectionManager == null) {
+        return new AfsRemoteConnectionInfo[0];
+      }
+
+      return _RemoteConnectionManager.GetConnections();
+    }
+
+    public string SaveRemoteConnection(AfsRemoteConnectionInfo connection) {
+
+      this.EnsureAuthorized();
+
+      return this.RequireRemoteConnectionManager().SaveConnection(connection);
+    }
+
+    public string DeleteRemoteConnection(string connectionId) {
+
+      this.EnsureAuthorized();
+
+      return this.RequireRemoteConnectionManager().DeleteConnection(connectionId);
+    }
+
+    public string TestRemoteConnection(string connectionId, string rootPath) {
+
+      this.EnsureAuthorized();
+
+      return this.RequireRemoteConnectionManager().TestConnection(connectionId, rootPath);
+    }
+
+    public string ProbeSftpHostKey(string host, int port) {
+
+      this.EnsureAuthorized();
+      this.RequireRemoteConnectionManager();
+
+      return Ftp.AfsSftpConnector.ProbeHostKey(host, port, 15);
     }
 
   }

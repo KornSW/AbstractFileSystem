@@ -26,7 +26,20 @@ namespace System.IO.Abstraction.Explorer {
 		private Func<string, AfsMountPointDefinition[]> _DefaultMountPointsFactory = null;
 		private List<IAfsRepositoryProviderFactory> _ProviderFactories = new List<IAfsRepositoryProviderFactory>();
 		private AfsOneDriveConnectionManager _OneDriveConnectionManager = null;
+		private AfsRemoteConnectionManager _RemoteConnectionManager = null;
 		private AfsBackendAdministrationSettings _BackendAdministration = new AfsBackendAdministrationSettings();
+
+		/// <summary>
+		/// Enables the FTP/FTPS and SFTP integration (provider types 'ftp' and 'sftp' + connection management), if set.
+		/// </summary>
+		public AfsRemoteConnectionManager RemoteConnectionManager {
+			get {
+				return _RemoteConnectionManager;
+			}
+			set {
+				_RemoteConnectionManager = value;
+			}
+		}
 
 		/// <summary>
 		/// Enables the OneDrive integration (provider type 'onedrive' + connection management), if set.
@@ -217,6 +230,18 @@ namespace System.IO.Abstraction.Explorer {
 			if (options.OneDriveConnectionManager != null && !hasOneDriveFactory) {
 				options.ProviderFactories.Add(new AfsOneDriveRepositoryProviderFactory(options.OneDriveConnectionManager));
 			}
+			if (options.RemoteConnectionManager != null) {
+				foreach (string protocol in new string[] { AfsRemoteConnectionManager.ProtocolFtp, AfsRemoteConnectionManager.ProtocolSftp }) {
+
+					bool hasRemoteFactory = options.ProviderFactories.Any(
+						(IAfsRepositoryProviderFactory f) => f.Descriptor.ProviderType == protocol
+					);
+					if (!hasRemoteFactory) {
+						options.ProviderFactories.Add(new AfsRemoteRepositoryProviderFactory(options.RemoteConnectionManager, protocol));
+					}
+
+				}
+			}
 
 			foreach (IAfsRepositoryProviderFactory factory in options.ProviderFactories) {
 				registry.Register(factory);
@@ -292,12 +317,17 @@ namespace System.IO.Abstraction.Explorer {
 					sp.GetRequiredService<AfsExplorerSessionManager>(),
 					applicationHost,
 					options.BackendAdministration,
-					options.OneDriveConnectionManager
+					options.OneDriveConnectionManager,
+					options.RemoteConnectionManager
 				);
 			});
 
 			if (options.OneDriveConnectionManager != null) {
 				services.AddSingleton(options.OneDriveConnectionManager);
+			}
+
+			if (options.RemoteConnectionManager != null) {
+				services.AddSingleton(options.RemoteConnectionManager);
 			}
 
 			// remote hosts: the administration methods are protected via AuthTokenHandling (token + scope)
