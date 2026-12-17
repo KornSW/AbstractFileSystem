@@ -2,7 +2,7 @@ using Microsoft.DevTunnels.Ssh.IO;
 using Microsoft.DevTunnels.Ssh.Messages;
 using System.Text;
 
-namespace System.IO.Abstraction.Explorer.SshService {
+namespace System.IO.Abstraction.ProxyService {
 
   /// <summary>
   /// The 'subsystem' channel request (RFC 4254 6.5), which is not modeled by the SSH transport library.

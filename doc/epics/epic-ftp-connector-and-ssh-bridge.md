@@ -3,6 +3,7 @@
 ## Status
 
 Part B (SshService), part C (allowlist) and part D (SSH authentication) are implemented. Part A (FTP/SFTP connectors) is still open. Setup guide: [ssh-setup-howto.md](../ssh-setup-howto.md).
+Note: `AFS-Explorer.SshService` has since been renamed to `AFS-ProxyService` (project `AbstractFileSystem.ProxyService`); the names below are kept as historical record.
 
 Implementation notes for part B (deviations from the concept are marked):
 
@@ -330,8 +331,8 @@ SshService.
 1. ~~SSH server library (B.5)~~ - decided: `Microsoft.DevTunnels.Ssh` (MIT) plus our own SFTP/SCP implementation (see status).
 2. ~~Password hash format~~ - decided: `SHA256$<hex>` (default) and optionally `PBKDF2-SHA256$...`; the hash only protects the configuration file.
 3. ~~SCP support~~ - decided: SCP is supported in addition to SFTP (emulated against the virtual tree, see S1), because standard clients use it.
-4. Should the SshService also be integrated into the WebService process as a hosted service (one process), in addition
-	 to the separate console application?
+4. ~~Hosted service in one process~~ - decided: the SshService became the `AFS-ProxyService` (UJMW + SFTP/SCP in one
+	 ASP.NET Core process, installable as Windows service), see [ssh-setup-howto.md](../ssh-setup-howto.md).
 5. One combined `ftp` provider with `Protocol=Ftp|Sftp`, or two provider types `ftp` and `sftp` (proposed: two).
 6. Profile mapping for `bearer` logins: token `sub`, a dedicated claim, or a fixed profile per configuration.
 

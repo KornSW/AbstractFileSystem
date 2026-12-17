@@ -5,7 +5,7 @@ using System.Text;
 using SshECDsa = Microsoft.DevTunnels.Ssh.Algorithms.ECDsa;
 using SystemECDsa = System.Security.Cryptography.ECDsa;
 
-namespace System.IO.Abstraction.Explorer.SshService {
+namespace System.IO.Abstraction.ProxyService {
 
   /// <summary>
   /// Loads or creates the persistent host key of the SSH service. The key is generated on the first start,
@@ -15,6 +15,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
   /// </summary>
   public static class AfsSshHostKeyStore {
 
+    // unchanged since the rename to 'AFS-ProxyService' - existing host keys must stay decryptable
     private const string _ProtectorPurpose = "KornSW.AFS.Explorer.SshService.HostKey";
     private const string _FileHeader = "AFS-SSH-HOSTKEY-V1";
 
@@ -56,7 +57,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
       Directory.CreateDirectory(directory);
 
       File.WriteAllLines(hostKeyFile, new string[] { _FileHeader, Convert.ToBase64String(protector.Protect(newPkcs8)) });
-      Console.WriteLine("AFS-Explorer.SshService: a new host key has been generated: " + hostKeyFile);
+      Console.WriteLine("AFS-ProxyService: a new host key has been generated: " + hostKeyFile);
 
       return new SshECDsa.KeyPair(newAlgorithm);
     }

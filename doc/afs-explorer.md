@@ -7,12 +7,13 @@ directory tree** out of any number of AFS sources ("mounts": local directories, 
 custom `IAfsRepository` provider) and work with it like with a classic desktop explorer: tree + list, multi-select,
 context menus, keyboard shortcuts, drag-and-drop, upload/download, copy/move across repositories, rename, delete and search.
 
-The same UI is delivered by two hosts:
+The same UI is delivered by these hosts:
 
 | Host | Project | Transport |
 |------|---------|-----------|
 | WebService | `AbstractFileSystem.Explorer.WebService` | real HTTP (Kestrel), multi-user, profiles per authenticated user |
 | Desktop (WinForms + WebView2) | `AbstractFileSystem.Explorer.Desktop` (`AFS-Explorer.exe`) | **in-memory ASP.NET Core bridge** (TestServer, `app://local`), no TCP port |
+| ProxyService (Windows service) | `AbstractFileSystem.ProxyService` (`AFS-ProxyService.exe`) | real HTTP/HTTPS (Kestrel) **plus** SFTP/SCP, remotely administrable from the Desktop |
 
 Host-specific comfort features (native icons, shell verbs, "open with", reveal in Windows Explorer, file clipboard,
 native drag-out) are provided by an optional **shell convenience provider** and are announced to the UI as capabilities.
@@ -48,6 +49,15 @@ The UI only enriches its behavior when a capability is present - it never depend
 1. Start `AbstractFileSystem.Explorer.Desktop` (requires the WebView2 runtime).
 2. Initial mounts: `/Home` (user profile) and `/Drives/<letter>` for every ready drive.
 3. The configuration is stored in `%APPDATA%\AFS-Explorer\mounts.<user>.json`.
+
+### ProxyService (Windows service)
+
+Installable Windows service that serves the explorer UI and the UJMW repository over HTTP/HTTPS and the same mount tree
+via SFTP/SCP. Mounts and connections are configured remotely from the Desktop (backend administration), the security
+configuration stays in `appsettings.json`.
+
+- Step-by-step setup (administration key, HTTPS CA, connectors): [proxyservice-quickstart.md](proxyservice-quickstart.md)
+- Reference (SSH users, host key, limits, architecture): [ssh-setup-howto.md](ssh-setup-howto.md)
 
 ### Integrating into an own ASP.NET Core host
 

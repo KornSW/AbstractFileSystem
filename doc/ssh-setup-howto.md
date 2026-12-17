@@ -1,22 +1,35 @@
-# How-to: Setting up the AFS-Explorer SSH service (SFTP/SCP)
+# How-to: Setting up the AFS-ProxyService (UJMW + SFTP/SCP)
+
+> **Quickstart**: step-by-step from the build output to a running Windows service with administration key, trusted
+> HTTPS CA and configured connectors: [proxyservice-quickstart.md](proxyservice-quickstart.md).
 
 ## Abstract and motivation
 
-`AFS-Explorer.SshService` is a console application that publishes the AFS mount trees through **SSH**. Users connect
-with the file transfer client they already use (FileZilla, WinSCP, Cyberduck, Total Commander, `sftp`, `scp`, `sshfs`)
-and see the virtual mount tree of their profile. No AFS client component has to be installed.
+`AFS-ProxyService` (project `AbstractFileSystem.ProxyService`, formerly `AFS-Explorer.SshService`) is an ASP.NET Core
+host, which can be installed as **Windows service** and publishes the AFS mount trees through **two endpoints at once**:
 
-The service is deployed **next to** the `AFS-Explorer.WebService` (same directory, same `appsettings.json`). It reads the
-same mount store, secret store, profiles and provider connections (local, `ujmw`, OneDrive). Instead of HTTP it opens an
-SSH server that offers exactly two things: the **SFTP subsystem** and **SCP**. There is no shell, no command execution
-and no forwarding.
+- **UJMW over HTTP/HTTPS** (`/afs-explorer/api/...`) - for AFS clients (`ujmw` mounts, AFS-Explorer Desktop), incl. the
+	token protected **backend administration**, with which the mounts and the connections (OneDrive, FTP, SFTP, Git) are
+	configured remotely from the AFS-Explorer Desktop.
+- **SSH** - users connect with the file transfer client they already use (FileZilla, WinSCP, Cyberduck, Total Commander,
+	`sftp`, `scp`, `sshfs`) and see the virtual mount tree of their profile. No AFS client component has to be installed.
+	The SSH server offers exactly two things: the **SFTP subsystem** and **SCP**. There is no shell, no command execution
+	and no forwarding.
+
+Both endpoints share one mount store, one secret store and one set of provider connections, so a mount or connection
+changed via the administration is effective for new SSH logins immediately. The **security configuration** (allowlists,
+token validation, SSH users, certificates) is read **only** from `appsettings.json` and can never be changed remotely.
+
+The hosting follows the SmartStandards `WindowsServiceWithAspNetCoreTemplate`: `Program.Main.cs` (canonical, embedded
+T4 adapters `WindowsServiceAdapter`, `WindowsServiceAspNetCoreAdapter`, `SelfHostingCertificateGenerator`) and
+`Program.cs` (the application hooks `OnConfigureServices` / `OnRunApplication`).
 
 Because the endpoint is meant to be internet-facing, the service has an IP allowlist that is checked before the SSH
 handshake, brute-force protection, session limits, timeouts and a persistent, encrypted host key.
 
 ## Why this approach (compared with alternatives)
 
-| Alternative | Drawback | AFS-Explorer.SshService |
+| Alternative | Drawback | AFS-ProxyService |
 |---|---|---|
 | OS OpenSSH with `ForceCommand internal-sftp` | publishes real OS directories only; virtual mounts (OneDrive, remote AFS hosts) need a FUSE layer; OS user accounts required | publishes the **virtual** AFS tree, users are configured in `appsettings.json` |
 | Commercial SSH/SFTP server libraries | license costs | MIT transport (`Microsoft.DevTunnels.Ssh`), own SFTP v3/SCP implementation |
@@ -27,21 +40,21 @@ handshake, brute-force protection, session limits, timeouts and a persistent, en
 
 ### Step 1: Deploy
 
-Copy the build output of `AbstractFileSystem.Explorer.SshService` (`AFS-Explorer.SshService.exe` and its dependencies)
-into the directory of the WebService, or into its own directory with its own `appsettings.json`. The service needs
-**write access** to its secret directory (see "Host key").
+Copy the build output (`dotnet\dist\AfsProxyService`: `AFS-ProxyService.exe`, its dependencies, `appsettings.json`
+and `Properties\launchSettings.json`) into its own directory. The service needs **write access** to its mount store
+and secret directory (see "Host key").
 
 ### Step 2: Create a password hash
 
 ```
-AFS-Explorer.SshService.exe hash-password
+AFS-ProxyService.exe hash-password
 ```
 
 The command asks for the password twice (hidden input) and prints a line such as
 `SHA256$5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8`. For a more robust hash use:
 
 ```
-AFS-Explorer.SshService.exe hash-password --pbkdf2
+AFS-ProxyService.exe hash-password --pbkdf2
 ```
 
 The password can also be passed as an argument (`hash-password <password>`), but then it ends up in the shell history.
@@ -83,19 +96,43 @@ value in constant time.
 - `Profile` empty means that the profile name equals the user name. The user sees the mount tree of this profile. A
 	profile without its own mount tree gets the `DefaultMountPoints`.
 - Always set `AllowedLocalRoots` for services. With an empty list, `local` mounts are unrestricted.
+- The shipped `appsettings.json` has no `DefaultMountPoints` - a fresh installation publishes nothing until mounts are
+	configured (via the administration, see step 6, or here).
 
-### Step 4: Start
+### Step 4: Start (console) or install as Windows service
+
+Interactive start (console, e.g. for a first test; `LaunchProfile` selects URLs + environment from
+`Properties\launchSettings.json`):
 
 ```
-AFS-Explorer.SshService.exe
+AFS-ProxyService.exe LaunchProfile=SelfHost
 ```
 
-Expected console output on the first start:
+Installation as Windows service (elevated shell, or append `--elevate`):
 
 ```
-AFS-Explorer.SshService: a new host key has been generated: ...\MountTrees\Secrets\ssh_host_ecdsa_key
-AFS-Explorer.SshService: host key ecdsa-sha2-nistp256 SHA256:Xy7...
-AFS-Explorer.SshService: listening on 0.0.0.0:22 (SFTP + SCP). Press Ctrl+C to stop.
+AFS-ProxyService.exe InstallService AFS-ProxyService "AFS-ProxyService" LaunchProfile=SelfHost --start
+AFS-ProxyService.exe OpenFirewall
+```
+
+Further verbs: `ServiceStatus`, `StartService`, `StopService`, `UninstallService [--remove-ca]`, `CloseFirewall`,
+`ConfigureService LaunchProfile=<profile>` (persists the profile for all starts of this EXE). The firewall rule is
+bound to the program, so it covers the HTTP/HTTPS **and** the SSH port.
+
+| Launch profile | HTTP / HTTPS | SSH | Environment |
+|---|---|---|---|
+| `Private` (Visual Studio) | `http://localhost:5480`, `https://localhost:5481` | `127.0.0.1:2222` (`appsettings.Private.json`) | `Private` |
+| `SelfHost` (service) | `http://*:5480`, `https://*:5481` | `0.0.0.0:22` | `Production` |
+
+HTTPS: with `SelfHosting:Certificate:Mode = AutoGenerate` a local CA + server certificate is generated when running
+elevated (e.g. at `InstallService`); without a certificate only the HTTP endpoints are opened.
+
+Expected log output on the first start:
+
+```
+AFS-ProxyService: a new host key has been generated: ...\MountTrees\Secrets\ssh_host_ecdsa_key
+info: AFS-ProxyService.Ssh[0] SSH host key ecdsa-sha2-nistp256 SHA256:Xy7...
+info: AFS-ProxyService.Ssh[0] SSH: listening on 0.0.0.0:22 (SFTP + SCP).
 ```
 
 Write down the `SHA256:...` fingerprint. It identifies the server.
@@ -103,8 +140,10 @@ Write down the `SHA256:...` fingerprint. It identifies the server.
 If port 22 is already in use (on Windows often by the OS OpenSSH server `sshd`), choose another port:
 
 ```
-AFS-Explorer.SshService.exe --AfsExplorer:SshService:Port=2222
+AFS-ProxyService.exe LaunchProfile=SelfHost --AfsExplorer:SshService:Port=2222
 ```
+
+Set `AfsExplorer:SshService:Enabled` to `false` to run the service as pure UJMW endpoint.
 
 ### Step 5: Connect with a client
 
@@ -117,6 +156,27 @@ AFS-Explorer.SshService.exe --AfsExplorer:SshService:Port=2222
 
 On the first connection the client shows the server fingerprint and asks whether it should be trusted. Compare it with
 the console output from step 4. Afterwards the client remembers the key.
+
+### Step 6: Configure mounts and connections from the AFS-Explorer Desktop
+
+The backend administration is **closed** until a token validation is configured (fail closed):
+
+```json
+"Administration": {
+	"Enabled": true,
+	"RequiredApiPermission": "AfsAdministration",
+	"TokenValidation": {
+		"ValidationMode": "LOCAL_JWT_VALIDATION",
+		"JwtValidationKey": "<at least 32 characters, HS256 secret>",
+		"ValidationEndpointUrl": ""
+	}
+}
+```
+
+In the AFS-Explorer Desktop add a `ujmw` mount with the URL `https://<host>:5481/afs-explorer/api/repository` and an
+`AuthorizationHeader` `Bearer <JWT>`; the token needs the scope `API:AfsAdministration` (`sub` = profile). The mount
+then offers the backend administration: provider types, mount points per profile, OneDrive and FTP/SFTP/Git connections.
+The unprotected mount configuration route (`AllowMountConfiguration`) is `false` by default in the ProxyService.
 
 ## The host key (no manual setup required)
 
@@ -135,8 +195,10 @@ The host key is generated **automatically** on the first start. There is nothing
 - **Back up together:** `ssh_host_ecdsa_key` and the `KeyRing` directory belong together. The host key file alone is
 	useless.
 - **Same key ring as the WebService:** the service uses the application name of the WebService for Data Protection.
-	If both use the same `SecretStoreDirectory`, the SSH service can also decrypt the OneDrive connections of the
-	WebService. Keep this directory when redeploying.
+	If both use the same `SecretStoreDirectory`, the ProxyService can also decrypt the OneDrive / remote connections of
+	the WebService. Keep this directory when redeploying.
+- **Service account:** a service installed with `InstallService` runs as `LocalSystem`; the DPAPI key ring is protected
+	in machine scope, so console runs and service runs share it.
 - **Moving to another Windows machine:** DPAPI binds the key ring to the machine, so the key cannot be moved. Delete
 	`ssh_host_ecdsa_key`; a new key is generated on the next start. Clients will warn once about the changed key; tell
 	users the new fingerprint. Importing an existing key (e.g. for a cluster with a shared identity) is not supported
@@ -152,12 +214,31 @@ The host key is generated **automatically** on the first start. There is nothing
 
 ```json
 {
+	"SelfHosting": {
+		"Certificate": {
+			"Mode": "AutoGenerate",
+			"AdditionalHostNames": [ "afs.example.org" ],
+			"ServerCertificateValidityDays": 397
+		}
+	},
 	"AfsExplorer": {
+		"DisplayName": "AFS-ProxyService",
+		"AllowMountConfiguration": false,
 		"MountStoreDirectory": "D:\\AfsData\\MountTrees",
 		"SecretStoreDirectory": "D:\\AfsData\\Secrets",
 		"EnableOneDrive": true,
+		"EnableFtp": true,
 		"AllowedClients": "",
 		"AllowedLocalRoots": [ "D:\\Shares" ],
+		"Administration": {
+			"Enabled": true,
+			"RequiredApiPermission": "AfsAdministration",
+			"TokenValidation": {
+				"ValidationMode": "LOCAL_JWT_VALIDATION",
+				"JwtValidationKey": "<at least 32 characters, HS256 secret>",
+				"ValidationEndpointUrl": ""
+			}
+		},
 		"SshService": {
 			"Enabled": true,
 			"ListenAddress": "0.0.0.0",
@@ -249,8 +330,8 @@ The session is closed when the token expires.
 
 ### Use case: restricting clients by IP address
 
-`AllowedClients` is a `;` separated list. An empty value means no restriction. `SshService:AllowedClients` replaces the
-shared `AfsExplorer:AllowedClients` if it is not empty.
+`AllowedClients` is a `;` separated list. An empty value means no restriction. `AfsExplorer:AllowedClients` applies to
+the HTTP endpoints and (as fallback) to SSH; `SshService:AllowedClients` replaces it for SSH if it is not empty.
 
 | Entry | Example |
 |---|---|
@@ -284,12 +365,12 @@ Failed logins are additionally slowed down with an exponential back-off.
 
 ```ini
 [Unit]
-Description=AFS-Explorer SSH service
+Description=AFS-ProxyService
 After=network-online.target
 
 [Service]
-WorkingDirectory=/opt/afs-explorer
-ExecStart=/opt/afs-explorer/AFS-Explorer.SshService
+WorkingDirectory=/opt/afs-proxyservice
+ExecStart=/opt/afs-proxyservice/AFS-ProxyService LaunchProfile=SelfHost
 User=afs
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
@@ -298,9 +379,10 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-**Windows.** The executable is a plain console application and has no native Windows service integration yet. Use a
-service wrapper (for example WinSW or NSSM) or a scheduled task "at system startup". Run it under a dedicated account
-without administrative privileges that has write access to the secret directory. Open the port in the Windows firewall.
+**Windows.** Native: `AFS-ProxyService.exe InstallService ... LaunchProfile=SelfHost --start` (see step 4). The SCM
+start/stop is mapped to the host lifetime, the SSH server is stopped gracefully together with the HTTP endpoints.
+Note: the SSH server still writes some operational messages (login failures, bans) via `Console`, which are not visible
+in service mode (backlog).
 
 ## Requirements and properties
 
@@ -321,7 +403,8 @@ without administrative privileges that has write access to the secret directory.
 | 13 | Ed25519 host/client keys | **not supported** by the transport library |
 | 14 | Shell command emulation for WinSCP SCP mode | **not implemented** |
 | 15 | Pre-authentication banner (`Banner`) | **not supported** (setting reserved) |
-| 16 | Native Windows service integration | **not implemented** (use a wrapper) |
+| 16 | Native Windows service integration | implemented (`InstallService`, template `WindowsServiceWithAspNetCoreTemplate`) |
+| 17 | UJMW endpoint + remote administration of mounts and connections in the same process | implemented |
 
 ### Algorithms
 
@@ -361,11 +444,15 @@ Very old clients that only offer CBC or SHA-1 algorithms cannot connect.
 | `AfsSshAuthenticator` | `AbstractFileSystem.Explorer` (`Ssh/`) | password, public key and bearer authentication, profile mapping |
 | `AfsSshConnectionGuard` | `AbstractFileSystem.Explorer` (`Ssh/`) | session limits, back-off and temporary bans |
 | `AfsClientAllowList` | `AbstractFileSystem.Explorer` | IP allowlist shared with the WebService |
-| `AfsSshHostKeyStore` | `AbstractFileSystem.Explorer.SshService` | generation, encrypted persistence and fingerprint of the host key |
-| `AfsSubsystemRequestMessage` | `AbstractFileSystem.Explorer.SshService` | RFC 4254 `subsystem` channel request (not modeled by the library) |
-| `AfsActivityTrackingStream` | `AbstractFileSystem.Explorer.SshService` | records channel activity for the idle timeout |
-| `AfsSshServer` | `AbstractFileSystem.Explorer.SshService` | TCP listener, pre-handshake checks, SSH sessions, channel dispatch to SFTP/SCP |
-| `Program` | `AbstractFileSystem.Explorer.SshService` | configuration, key ring, host key, providers, `hash-password` command |
+| `AfsSshHostKeyStore` | `AbstractFileSystem.ProxyService` | generation, encrypted persistence and fingerprint of the host key |
+| `AfsSubsystemRequestMessage` | `AbstractFileSystem.ProxyService` | RFC 4254 `subsystem` channel request (not modeled by the library) |
+| `AfsActivityTrackingStream` | `AbstractFileSystem.ProxyService` | records channel activity for the idle timeout |
+| `AfsSshServer` | `AbstractFileSystem.ProxyService` | TCP listener, pre-handshake checks, SSH sessions, channel dispatch to SFTP/SCP |
+| `AfsSshProfileFileSystemFactory`, `AfsSshReadOnlyMountTreeStore` | `AbstractFileSystem.ProxyService` | jailed per-login file system on the shared mount store / provider registry |
+| `AfsSftpHostedService` | `AbstractFileSystem.ProxyService` | runs the SSH server within the ASP.NET Core host lifetime (console / Windows service) |
+| `Program.Main.cs` + T4 adapters | `AbstractFileSystem.ProxyService` | canonical hosting half (service verbs, launch profiles, self-hosting certificate) |
+| `Program` (`Program.cs`) | `AbstractFileSystem.ProxyService` | configuration, key ring, connections, `AddAfsExplorer` + administration, SSH registration |
+| `AfsProxyServiceCommands` | `AbstractFileSystem.ProxyService` | `hash-password` command |
 
 Related documents: [epic: FTP-Connector, SSH/SFTP bridge host and IP allowlist](epics/epic-ftp-connector-and-ssh-bridge.md),
 [OneDrive setup walkthrough](onedrive-setup-walkthrough.md).

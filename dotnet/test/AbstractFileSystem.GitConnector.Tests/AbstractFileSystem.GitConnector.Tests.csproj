@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<!-- PROJECT -->
 
@@ -40,7 +40,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\src\AbstractFileSystem.GitConnector\AbstractFileSystem.GitConnector.net10.0.csproj" />
+		<ProjectReference Include="..\..\src\AbstractFileSystem.GitConnector\AbstractFileSystem.GitConnector.csproj" />
 	</ItemGroup>
 
 </Project>

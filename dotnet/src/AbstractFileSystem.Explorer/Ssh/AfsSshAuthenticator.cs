@@ -182,7 +182,7 @@ namespace System.IO.Abstraction.Explorer.Ssh {
         _BearerIntrospector.IntrospectAccessToken(rawToken.Trim(), out isActive, out claims);
       }
       catch (Exception ex) {
-        Console.Error.WriteLine("AFS-Explorer.SshService: the token introspection failed: " + ex.Message);
+        Console.Error.WriteLine("AFS-ProxyService: the token introspection failed: " + ex.Message);
         return null;
       }
 

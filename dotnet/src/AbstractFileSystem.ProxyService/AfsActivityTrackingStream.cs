@@ -1,4 +1,4 @@
-namespace System.IO.Abstraction.Explorer.SshService {
+namespace System.IO.Abstraction.ProxyService {
 
   /// <summary>
   /// Wraps a channel stream and reports each read/write (used for the idle timeout).

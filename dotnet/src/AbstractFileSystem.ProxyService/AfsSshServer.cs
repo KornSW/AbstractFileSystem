@@ -12,7 +12,7 @@ using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace System.IO.Abstraction.Explorer.SshService {
+namespace System.IO.Abstraction.ProxyService {
 
   /// <summary>
   /// The internet-facing SSH server: accepts TCP connections, applies the IP allowlist, bans and session limits
@@ -30,7 +30,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
     private IKeyPair _HostKey;
     private Func<AfsSshLoginResult, AfsSftpFileSystem> _FileSystemFactory;
     private SshSessionConfiguration _SessionConfiguration;
-    private TraceSource _Trace = new TraceSource("AFS-Explorer.SshService", SourceLevels.Warning);
+    private TraceSource _Trace = new TraceSource("AFS-ProxyService", SourceLevels.Warning);
 
     private TcpListener _Listener = null;
     private Thread _AcceptThread = null;
@@ -195,7 +195,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
           this.HandleNewClient(client);
         }
         catch (Exception ex) {
-          Console.Error.WriteLine("AFS-Explorer.SshService: a connection could not be initialized: " + ex.Message);
+          Console.Error.WriteLine("AFS-ProxyService: a connection could not be initialized: " + ex.Message);
           client.Dispose();
         }
 
@@ -366,10 +366,10 @@ namespace System.IO.Abstraction.Explorer.SshService {
 
         // S5: exponential back-off per IP (and temporary ban after too many failures)
         TimeSpan delay = _Server._Guard.RegisterFailure(_ClientIp);
-        Console.WriteLine("AFS-Explorer.SshService: login failed from " + _ClientIp + ".");
+        Console.WriteLine("AFS-ProxyService: login failed from " + _ClientIp + ".");
 
         if (_Server._Guard.IsBanned(_ClientIp)) {
-          Console.WriteLine("AFS-Explorer.SshService: the client " + _ClientIp + " has been banned temporarily.");
+          Console.WriteLine("AFS-ProxyService: the client " + _ClientIp + " has been banned temporarily.");
           this.Close(SshDisconnectReason.NoMoreAuthMethodsAvailable, "Too many failed logins.");
         }
 
@@ -382,7 +382,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
         this.Touch();
 
         if (_Login != null) {
-          Console.WriteLine("AFS-Explorer.SshService: '" + _Login.UserName + "' logged in from " + _ClientIp + " (profile '" + _Login.ProfileId + "').");
+          Console.WriteLine("AFS-ProxyService: '" + _Login.UserName + "' logged in from " + _ClientIp + " (profile '" + _Login.ProfileId + "').");
         }
 
       }
@@ -450,7 +450,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
 
           // S1: only 'scp -t/-f' is accepted, it is never passed to an OS shell
           if (scpCommand == null) {
-            Console.WriteLine("AFS-Explorer.SshService: rejected exec request from " + _ClientIp + ".");
+            Console.WriteLine("AFS-ProxyService: rejected exec request from " + _ClientIp + ".");
             e.IsAuthorized = false;
             return;
           }
@@ -485,7 +485,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
         }
         catch (Exception ex) {
           exitStatus = 1;
-          Console.Error.WriteLine("AFS-Explorer.SshService: SFTP session of '" + _Login.UserName + "' ended with an error: " + ex.Message);
+          Console.Error.WriteLine("AFS-ProxyService: SFTP session of '" + _Login.UserName + "' ended with an error: " + ex.Message);
         }
 
         this.CloseChannel(channel, exitStatus);
@@ -504,7 +504,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
 
         }
         catch (Exception ex) {
-          Console.Error.WriteLine("AFS-Explorer.SshService: SCP transfer of '" + _Login.UserName + "' failed: " + ex.Message);
+          Console.Error.WriteLine("AFS-ProxyService: SCP transfer of '" + _Login.UserName + "' failed: " + ex.Message);
         }
 
         this.CloseChannel(channel, exitStatus);

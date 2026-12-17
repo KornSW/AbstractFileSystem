@@ -2,7 +2,16 @@
 
 ## Status
 
-Concept, ready for implementation. Nothing of this epic is implemented yet.
+Implemented (Windows) in a different shape than planned below: the project was renamed to `AbstractFileSystem.ProxyService`
+(`AFS-ProxyService.exe`) and rebuilt on the SmartStandards `WindowsServiceWithAspNetCoreTemplate` (canonical
+`Program.Main.cs` + embedded T4 adapters `WindowsServiceAdapter`, `WindowsServiceAspNetCoreAdapter`,
+`SelfHostingCertificateGenerator`). It is an ASP.NET Core host (UJMW + backend administration) and runs the SSH server as
+`AfsSftpHostedService` within the host lifetime. Service verbs: `InstallService`, `UninstallService`, `StartService`,
+`StopService`, `ServiceStatus`, `OpenFirewall`, `CloseFirewall`, `ConfigureService`. See
+[ssh-setup-howto.md](../ssh-setup-howto.md). Still open: logging of the SSH operational messages via `ILogger` instead of
+`Console` (backlog), virtual service account, systemd integration (`UseSystemd`).
+
+The remainder of this document is the original concept (historical record).
 
 This document is written so that a new session can start without the history of the previous conversation. All facts
 under "Current state" were verified in the repository at the time of writing.

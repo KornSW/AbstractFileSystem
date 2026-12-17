@@ -1,0 +1,130 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- PROJECT -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>AFS-ProxyService</AssemblyName>
+    <RootNamespace>System.IO.Abstraction.ProxyService</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!-- META DATA -->
+
+  <PropertyGroup>
+    <PackageId>AFS-ProxyService</PackageId>
+    <Description>AFS-ProxyService (installable as Windows service): publishes the configured AFS mount trees via UJMW (HTTP) and SSH (SFTP / SCP); mounts and connections are administrated remotely (e.g. from the AFS-Explorer Desktop).</Description>
+    <Product>AFS-ProxyService</Product>
+    <PackageTags></PackageTags>
+    <Company>(public domain)</Company>
+    <Copyright>KornSW</Copyright>
+    <Authors>KornSW</Authors>
+    <!-- VERSION -->
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0</AssemblyVersion>
+    <FileVersion>2.2.0</FileVersion>
+  </PropertyGroup>
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\AfsProxyService</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
+  <!-- REFERENCES -->
+
+  <!--
+    The SSH transport (key exchange, encryption, authentication, channels) is provided by Microsoft.DevTunnels.Ssh (MIT).
+    The SFTP subsystem (AfsSftpServer) and the SCP protocol (AfsScpServer) are part of AbstractFileSystem.Explorer
+    and have no package dependencies.
+  -->
+
+  <ItemGroup>
+    <!-- service lifetime (SCM start/stop -> IHostApplicationLifetime), no-op outside of the SCM -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
+    <PackageReference Include="Microsoft.DevTunnels.Ssh" Version="3.12.42" />
+    <PackageReference Include="SmartAmbience" Version="3.2.2" />
+    <PackageReference Include="SmartAmbience.MvcSupport" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
+  </ItemGroup>
+
+  <!-- INCLUDEs and FILEs -->
+
+  <!--
+    '(import from GitHub)': T4 snapshots of the SmartStandards AspNetCoreTemplate (branch 10.0). Until these files are
+    published there, the .cs files are interim snapshots created from the local template sources with exactly the
+    transformations of the respective .tt.
+    '(interim copy of SmartStandards.WebApiDependencies)': verbatim source copies of the self-hosting / launch profile /
+    ProdMode helpers, which are not yet contained in the published package 'SmartStandards.WebApiDependencies.net10.0'
+    (10.0.20). Replace this folder by a PackageReference as soon as a package version containing
+    'SmartStandardsSelfHosting' is published.
+  -->
+
+  <ItemGroup>
+    <!-- the embedded SmartStandards.Logging (DevLogger / InsLogger) - same as for all other AFS assemblies -->
+    <Compile Include="..\AbstractFileSystem.net10.0\%28import from GitHub%29\SmartStandards.Logging.cs" Link="%28import from GitHub%29\SmartStandards.Logging.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="(import from GitHub)\WindowsServiceAdapter.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>WindowsServiceAdapter.cs</LastGenOutput>
+      <CustomToolNamespace>System.IO.Abstraction.ProxyService</CustomToolNamespace>
+    </None>
+    <Compile Update="(import from GitHub)\WindowsServiceAdapter.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>WindowsServiceAdapter.tt</DependentUpon>
+    </Compile>
+    <None Update="(import from GitHub)\SelfHostingCertificateGenerator.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>SelfHostingCertificateGenerator.cs</LastGenOutput>
+      <CustomToolNamespace>System.IO.Abstraction.ProxyService</CustomToolNamespace>
+    </None>
+    <Compile Update="(import from GitHub)\SelfHostingCertificateGenerator.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>SelfHostingCertificateGenerator.tt</DependentUpon>
+    </Compile>
+    <None Update="(import from GitHub)\WindowsServiceAspNetCoreAdapter.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>WindowsServiceAspNetCoreAdapter.cs</LastGenOutput>
+      <CustomToolNamespace>System.IO.Abstraction.ProxyService</CustomToolNamespace>
+    </None>
+    <Compile Update="(import from GitHub)\WindowsServiceAspNetCoreAdapter.cs">
+      <AutoGen>True</AutoGen>
+      <DesignTime>True</DesignTime>
+      <DependentUpon>WindowsServiceAspNetCoreAdapter.tt</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Properties\launchSettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.IO.Abstraction.Explorer.Security;
 using System.IO.Abstraction.Explorer.Sftp;
 using System.IO.Abstraction.Explorer.Ssh;
-using System.IO.Abstraction.Explorer.SshService;
+using System.IO.Abstraction.ProxyService;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;

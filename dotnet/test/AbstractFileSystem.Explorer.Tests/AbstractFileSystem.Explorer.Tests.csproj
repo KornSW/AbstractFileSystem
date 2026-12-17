@@ -47,7 +47,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
-		<ProjectReference Include="..\..\src\AbstractFileSystem.Explorer.SshService\AbstractFileSystem.Explorer.SshService.csproj" />
+		<ProjectReference Include="..\..\src\AbstractFileSystem.ProxyService\AbstractFileSystem.ProxyService.csproj" />
 	</ItemGroup>
 
 </Project>
