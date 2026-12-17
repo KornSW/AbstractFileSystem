@@ -1,45 +1,61 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- PROJECT -->
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>KornSW.AFS.RepositoryContract</AssemblyName>
     <RootNamespace>System</RootNamespace>
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
-  
+
+  <!-- META DATA -->
+
   <PropertyGroup>
     <PackageId>KornSW.AFS.RepositoryContract</PackageId>
-    <Description>RepositoryContract</Description>
+    <Description>KornSW.AFS.RepositoryContract</Description>
     <Product>RepositoryContract</Product>
+    <PackageTags></PackageTags>
     <Company>(public domain)</Company>
     <Copyright>KornSW</Copyright>
+    <Authors>KornSW</Authors>
+    <!-- VERSION -->
     <Version>2.2.0</Version>
     <AssemblyVersion>2.2.0</AssemblyVersion>
-    <Authors>KornSW</Authors>
     <FileVersion>2.2.0</FileVersion>
-    <PackageTags></PackageTags>
-  </PropertyGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.RepositoryContract.xml</DocumentationFile>
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.RepositoryContract.xml</DocumentationFile>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\Shared</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_8</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
   </PropertyGroup>
 
-  <Import Project="..\AbstractFileSystem.RepositoryContract\AbstractFileSystem.RepositoryContract.projitems" Label="Shared" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
+
+  <!-- REFERENCES -->
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
+
+  <!-- SHARED PROJECTS -->
+
+  <Import Project="..\AbstractFileSystem.RepositoryContract\AbstractFileSystem.RepositoryContract.projitems" Label="Shared" />
 
 </Project>

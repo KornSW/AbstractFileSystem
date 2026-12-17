@@ -8,6 +8,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		..\doc\changelog.md = ..\doc\changelog.md
 		KornSW.AbstractFileSystem.Common.nuspec = KornSW.AbstractFileSystem.Common.nuspec
 		KornSW.AbstractFileSystem.DbStore.nuspec = KornSW.AbstractFileSystem.DbStore.nuspec
+		KornSW.AbstractFileSystem.FtpConnector.nuspec = KornSW.AbstractFileSystem.FtpConnector.nuspec
+		KornSW.AbstractFileSystem.GitConnector.nuspec = KornSW.AbstractFileSystem.GitConnector.nuspec
 		KornSW.AbstractFileSystem.MvcSupport.nuspec = KornSW.AbstractFileSystem.MvcSupport.nuspec
 		KornSW.AbstractFileSystem.OneDriveConnector.nuspec = KornSW.AbstractFileSystem.OneDriveConnector.nuspec
 		KornSW.AbstractFileSystem.RepositoryContract.nuspec = KornSW.AbstractFileSystem.RepositoryContract.nuspec
@@ -108,6 +110,12 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "AbstractFileSystem.net10.0", "AbstractFileSystem.net10.0", "{BD5E80F2-1ABF-C87D-8796-366596A4107E}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "NewFolder1", "NewFolder1", "{0D9FBB5B-5CED-49F3-A9E1-744523C729AE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "AbstractFileSystem.GitConnector", "AbstractFileSystem.GitConnector", "{05F1ECC0-CBB4-E18A-16B4-4B580FA22033}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AbstractFileSystem.GitConnector.net10.0", "src\AbstractFileSystem.GitConnector\AbstractFileSystem.GitConnector.net10.0.csproj", "{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AbstractFileSystem.GitConnector.Tests", "test\AbstractFileSystem.GitConnector.Tests\AbstractFileSystem.GitConnector.Tests.csproj", "{506D1255-F943-4CBA-8D3B-EF201EE18894}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -453,6 +461,30 @@ Global
 		{F0013409-D7E7-4383-9263-CFF0A9C42080}.Release|x64.Build.0 = Release|Any CPU
 		{F0013409-D7E7-4383-9263-CFF0A9C42080}.Release|x86.ActiveCfg = Release|Any CPU
 		{F0013409-D7E7-4383-9263-CFF0A9C42080}.Release|x86.Build.0 = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|x64.Build.0 = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Debug|x86.Build.0 = Debug|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|x64.ActiveCfg = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|x64.Build.0 = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|x86.ActiveCfg = Release|Any CPU
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF}.Release|x86.Build.0 = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|x64.Build.0 = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Debug|x86.Build.0 = Debug|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|Any CPU.Build.0 = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|x64.ActiveCfg = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|x64.Build.0 = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|x86.ActiveCfg = Release|Any CPU
+		{506D1255-F943-4CBA-8D3B-EF201EE18894}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -498,6 +530,9 @@ Global
 		{D5BF0D71-9A41-6E9A-9E60-C9B0542FA866} = {EFB5135D-039A-4D92-8FDD-9EA5D070F991}
 		{F0013409-D7E7-4383-9263-CFF0A9C42080} = {D5BF0D71-9A41-6E9A-9E60-C9B0542FA866}
 		{BD5E80F2-1ABF-C87D-8796-366596A4107E} = {EFB5135D-039A-4D92-8FDD-9EA5D070F991}
+		{05F1ECC0-CBB4-E18A-16B4-4B580FA22033} = {EFB5135D-039A-4D92-8FDD-9EA5D070F991}
+		{C1960257-01FC-4CAA-8C8F-93EAC793D5BF} = {05F1ECC0-CBB4-E18A-16B4-4B580FA22033}
+		{506D1255-F943-4CBA-8D3B-EF201EE18894} = {C5272353-539E-4138-93FD-9DF437F6DA47}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {D2F37C1D-32F0-4BF2-AAEB-46B9D8C07D23}

@@ -1,47 +1,90 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>AFS-Explorer</AssemblyName>
-    <RootNamespace>System.IO.Abstraction.Explorer.Desktop</RootNamespace>
+	<!-- PROJECT -->
+
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<UseWindowsForms>true</UseWindowsForms>
+		<IsPublishable>false</IsPublishable>
+		<Title>AFS-Explorer</Title>
+		<AssemblyName>AFS-Explorer</AssemblyName>
+		<RootNamespace>System.IO.Abstraction.Explorer.Desktop</RootNamespace>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+	<!-- META DATA -->
+
+	<PropertyGroup>
+		<PackageId>AFS-Explorer</PackageId>
+		<Description>AFS-Explorer as Windows desktop application (WinForms + WebView2 with an in-memory ASP.NET Core engine).</Description>
+		<Product>AFS-Explorer</Product>
+		<PackageTags></PackageTags>
+		<Company>(public domain)</Company>
+		<Copyright>KornSW</Copyright>
+		<Authors>KornSW</Authors>
     <ApplicationIcon>AfsExplorer.ico</ApplicationIcon>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <Version>2.2.0</Version>
-  </PropertyGroup>
+    <!-- VERSION -->
+		<Version>2.2.0</Version>
+		<AssemblyVersion>2.2.0</AssemblyVersion>
+		<FileVersion>2.2.0</FileVersion>
+	</PropertyGroup>
+	<!-- BUILD -->
 
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
+	<PropertyGroup>
+		<OutputPath>..\..\dist\AfsExplorer-Desktop</OutputPath>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+		<NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
-    <PackageReference Include="SmartStandards.Logging" Version="3.4.4" />
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+		<DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+		<Optimize>False</Optimize>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.Explorer.Windows\AbstractFileSystem.Explorer.Windows.csproj" />
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Release'">
+		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<!-- REFERENCES -->
 
-  <ItemGroup>
-    <None Update="WebViewAspNetCoreAdapter.tt">
-      <Generator>TextTemplatingFileGenerator</Generator>
-      <LastGenOutput>WebViewAspNetCoreAdapter.cs</LastGenOutput>
-    </None>
-    <Compile Update="WebViewAspNetCoreAdapter.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>WebViewAspNetCoreAdapter.tt</DependentUpon>
-    </Compile>
-  </ItemGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
-  </ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.12" />
+		<PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
+		<PackageReference Include="SmartStandards.Logging" Version="3.4.4" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.Explorer.Windows\AbstractFileSystem.Explorer.Windows.csproj" />
+	</ItemGroup>
+
+	<!-- GENERATED FILES -->
+
+	<ItemGroup>
+		<None Update="WebViewAspNetCoreAdapter.tt">
+			<Generator>TextTemplatingFileGenerator</Generator>
+			<LastGenOutput>WebViewAspNetCoreAdapter.cs</LastGenOutput>
+		</None>
+		<Compile Update="WebViewAspNetCoreAdapter.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>WebViewAspNetCoreAdapter.tt</DependentUpon>
+		</Compile>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+	</ItemGroup>
 
 </Project>

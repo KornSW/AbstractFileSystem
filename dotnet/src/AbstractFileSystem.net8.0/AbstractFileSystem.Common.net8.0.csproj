@@ -1,54 +1,54 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- PROJECT -->
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>KornSW.AFS.Common</AssemblyName>
     <RootNamespace>System</RootNamespace>
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
-  
+
+  <!-- META DATA -->
+
   <PropertyGroup>
     <PackageId>KornSW.AFS.Common</PackageId>
-    <Description>AFS.Common</Description>
+    <Description>KornSW.AFS.Common</Description>
     <Product>AFS.Common</Product>
+    <PackageTags></PackageTags>
     <Company>(public domain)</Company>
     <Copyright>KornSW</Copyright>
+    <Authors>KornSW</Authors>
+    <!-- VERSION -->
     <Version>2.2.0</Version>
     <AssemblyVersion>2.2.0</AssemblyVersion>
-    <Authors>KornSW</Authors>
     <FileVersion>2.2.0</FileVersion>
-    <PackageTags></PackageTags>
-  </PropertyGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.Common.xml</DocumentationFile>
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.Common.xml</DocumentationFile>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\Shared</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_8</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
   </PropertyGroup>
 
-  <Import Project="..\AbstractFileSystem\AbstractFileSystem.Common.projitems" Label="Shared" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
 
-  <ItemGroup>
-    <Compile Remove="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs" />
-  </ItemGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
 
-  <ItemGroup>
-    <Compile Include="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Minimatcher.tt</DependentUpon>
-    </Compile>
-  </ItemGroup>
+  <!-- REFERENCES -->
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
@@ -59,20 +59,31 @@
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
   </ItemGroup>
 
+  <!-- INCLUDEs and FILEs -->
+
+  <ItemGroup>
+		<Compile Update="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Minimatcher.tt</DependentUpon>
+		</Compile>
+		<Content Update="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.tt">
+			<LastGenOutput>Minimatcher.cs</LastGenOutput>
+		</Content>
+  </ItemGroup>
+
   <ItemGroup>
     <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Content Update="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.tt">
-      <LastGenOutput>Minimatcher.cs</LastGenOutput>
-    </Content>
-  </ItemGroup>
+  <!-- GENERATED FILES -->
 
   <ItemGroup>
-    <None Update="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.tt">
-      <LastGenOutput>Minimatcher.cs</LastGenOutput>
-    </None>
+    <Compile Include="..\AbstractFileSystem.net10.0\%28import from GitHub%29\SmartStandards.Logging.cs" Link="%28import from GitHub%29\SmartStandards.Logging.cs" />
   </ItemGroup>
+
+  <!-- SHARED PROJECTS -->
+
+  <Import Project="..\AbstractFileSystem\AbstractFileSystem.Common.projitems" Label="Shared" />
 
 </Project>

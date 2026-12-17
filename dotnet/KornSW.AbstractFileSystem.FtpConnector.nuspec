@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+  <metadata>
+    <id>KornSW.AbstractFileSystem.FtpConnector</id>
+    <version>2.2.0</version>
+    <title>AbstractFileSystem - FtpConnector</title>
+    <authors>KornSW</authors>
+    <owners>(public domain)</owners>
+    <copyright>KornSW</copyright>
+    <description>AFS connectors for FTP, FTPS (explicit/implicit) and SFTP servers.</description>
+    <tags>AFS Abstract FileSystem FTP FTPS SFTP</tags>
+    <!-- https://spdx.org/licenses/ -->
+    <license type="expression">GPL-3.0-only</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <icon>PackageIcon.png</icon>
+    <projectUrl>https://github.com/KornSW/AbstractFileSystem</projectUrl>
+    <dependencies>
+      <!-- (configuration for the Versioning-Util, which is not part of the xml-schema, because it's a pre-processor)
+      "KVU": {
+        "versioningTwins":[
+          "KornSW.AbstractFileSystem.RepositoryContract",
+          "KornSW.AbstractFileSystem.Common"
+        ],
+        "dependencySync": {
+          "addMissing":true, "updateExisting":true, "allowDowngrades":true, "removeOrphaned":false,
+          "constraintLevel":"SEM-SAFE",
+          "sources": [
+            { "origin":"src\\AbstractFileSystem.FtpConnector\\AbstractFileSystem.FtpConnector.net10.0.csproj", "targetFramework":"=" }
+          ]
+        }
+      } -->
+      <group targetFramework="net10.0">
+        <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
+        <dependency id="KornSW.AbstractFileSystem.Common" version="[2.2.0]" />
+        <dependency id="FluentFTP" version="[55.1.0,56.0)" />
+        <dependency id="SSH.NET" version="[2026.0.1,2027.0)" />
+      </group>
+    </dependencies>
+  </metadata>
+  <files>
+    <!-- https://docs.microsoft.com/en-us/nuget/create-packages/creating-a-package#from-a-convention-based-working-directory -->
+    <file src="PackageIcon.png" target="" />
+    <!-- .NET 10.0 -->
+    <file src="dist\Shared\net10.0\KornSW.AFS.FtpConnector.dll" target="lib/net10.0" />
+    <file src="dist\Shared\net10.0\KornSW.AFS.FtpConnector.xml" target="lib/net10.0" />
+    <file src="dist\Shared\net10.0\KornSW.AFS.FtpConnector.pdb" target="lib/net10.0" />
+  </files>
+</package>

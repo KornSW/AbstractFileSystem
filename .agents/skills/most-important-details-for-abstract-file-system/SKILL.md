@@ -22,6 +22,15 @@ description: Project-specific implementation details, constraints and pitfalls f
 	Thin target projects: `*.net48`, `*.net8.0`, `*.net10.0`.
 - Shared code must stay **C# 7.3** compatible (net48).
 - Compiler constants: `NET_FX` (net48, enables `[ServiceContract]`/`[OperationContract]` on contracts), `NET_CORE`, `NET_8_`, `NET_10_`.
+- Build output: packaged libraries build into `dotnet\dist\Shared\<tfm>\` (WinForms: `<tfm>-windows`); the `.nuspec`
+	files in `dotnet\` collect from there. Runnable artifacts build flat (no TFM folder) into `dist\AfsExplorer-WebService`,
+	`dist\AfsExplorer-Desktop`, `dist\AfsExplorer-SshService`, `dist\AfsTestApp`, `dist\AfsDemoWebService`; tests into
+	`dist\Test\<tfm>\`. No host loads connectors dynamically, so no `CopySharedDist` target is needed. Assembly names (`KornSW.AFS.*`), package ids (`KornSW.AbstractFileSystem.*`)
+	and namespaces (`System.IO.Abstraction*`) are published identities - do not rename.
+- Logging: `DevLogger` is a SmartStandards.Logging T4 snapshot. The `.tt` lives only in
+	`AbstractFileSystem.net10.0\(import from GitHub)\` (`CustomToolNamespace` `AbstractFileSystem` ->
+	`Logging.SmartStandards.CopyForAbstractFileSystem`); every other project (Common net8.0/net48, connectors) links the
+	generated `.cs`. New projects that need logging link it too - never add a second `.tt`.
 - Namespaces: `System.IO.Abstraction` (core/contract), `System.IO.Abstraction.Explorer` (explorer),
 	`System.IO.Abstraction.Explorer.Windows`, `...Explorer.WebService`, `...Explorer.Desktop`.
 - AFS-Explorer projects are normal SDK projects (net10.0 / net10.0-windows), solution folder `Explorer`:

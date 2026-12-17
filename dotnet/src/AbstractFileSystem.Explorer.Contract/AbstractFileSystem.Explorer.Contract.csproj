@@ -1,24 +1,55 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>KornSW.AFS.Explorer.Contract</AssemblyName>
-    <RootNamespace>System.IO.Abstraction.Explorer</RootNamespace>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <Version>2.2.0</Version>
-    <AssemblyVersion>2.2.0</AssemblyVersion>
-    <FileVersion>2.2.0</FileVersion>
-    <PackageId>KornSW.AFS.Explorer.Contract</PackageId>
-    <Description>Contracts (UJMW-transportable) for the AFS-Explorer UI and its hosts.</Description>
-    <Authors>KornSW</Authors>
-    <Copyright>KornSW</Copyright>
-  </PropertyGroup>
+	<!-- PROJECT -->
 
-  <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
-  </ItemGroup>
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>KornSW.AFS.Explorer.Contract</AssemblyName>
+		<RootNamespace>System.IO.Abstraction.Explorer</RootNamespace>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+	</PropertyGroup>
+	<!-- META DATA -->
+
+	<PropertyGroup>
+		<PackageId>KornSW.AFS.Explorer.Contract</PackageId>
+		<Description>Contracts (UJMW-transportable) for the AFS-Explorer UI and its hosts.</Description>
+		<Product>AFS-Explorer</Product>
+		<PackageTags></PackageTags>
+		<Company>(public domain)</Company>
+		<Copyright>KornSW</Copyright>
+		<Authors>KornSW</Authors>
+    <!-- VERSION -->
+		<Version>2.2.0</Version>
+		<AssemblyVersion>2.2.0</AssemblyVersion>
+		<FileVersion>2.2.0</FileVersion>
+	</PropertyGroup>
+	<!-- BUILD -->
+
+	<PropertyGroup>
+		<OutputPath>..\..\dist\Shared</OutputPath>
+		<AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+		<NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+		<DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+		<Optimize>False</Optimize>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)'=='Release'">
+		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<!-- REFERENCES -->
+
+	<ItemGroup>
+		<ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
+	</ItemGroup>
 
 </Project>

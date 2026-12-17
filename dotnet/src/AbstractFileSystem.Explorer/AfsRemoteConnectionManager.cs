@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using System.Collections.Generic;
 using System.IO.Abstraction.Ftp;
+using System.IO.Abstraction.Git;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -8,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace System.IO.Abstraction.Explorer {
 
   /// <summary>
-  /// The persisted form of an FTP/FTPS or SFTP connection (secrets are stored protected).
+  /// The persisted form of an FTP/FTPS, SFTP or Git connection (secrets are stored protected).
   /// </summary>
   public class AfsRemoteConnectionRecord {
 
@@ -79,15 +80,20 @@ namespace System.IO.Abstraction.Explorer {
   }
 
   /// <summary>
-  /// Manages the FTP/FTPS and SFTP connections of a backend: persistence (secrets protected via IAfsSecretProtector),
-  /// validation (incl. the security opt-ins) and one shared session pool per connection (no network access
-  /// happens before the first repository operation).
+  /// Manages the FTP/FTPS, SFTP and Git connections of a backend: persistence (secrets protected via IAfsSecretProtector),
+  /// validation (incl. the security opt-ins) and one shared session pool (Git: one connector per root path) per connection
+  /// (no network access happens before the first repository operation).
   /// </summary>
   public class AfsRemoteConnectionManager : IDisposable {
 
     public const string ProtocolFtp = "ftp";
 
     public const string ProtocolSftp = "sftp";
+
+    /// <summary>
+    /// Any Git smart HTTP server (GitHub, Azure DevOps, GitLab, Gitea, ...) - see AfsGitConnector.
+    /// </summary>
+    public const string ProtocolGit = "git";
 
     private const string _FileName = "remote-connections.json";
 
@@ -96,6 +102,7 @@ namespace System.IO.Abstraction.Explorer {
     private object _SyncRoot = new object();
     private List<AfsRemoteConnectionRecord> _Records = null;
     private Dictionary<string, AfsRemoteSessionPool> _Pools = new Dictionary<string, AfsRemoteSessionPool>(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, AfsGitConnector> _GitConnectors = new Dictionary<string, AfsGitConnector>(StringComparer.Ordinal);
 
     /// <summary>
     /// Raised after a connection was changed or deleted.
@@ -266,6 +273,12 @@ namespace System.IO.Abstraction.Explorer {
       target.HostKeyFingerprint = source.HostKeyFingerprint;
       target.KeepAliveSeconds = source.KeepAliveSeconds;
 
+      target.RepositoryUrl = source.RepositoryUrl;
+      target.Branch = source.Branch;
+      target.CommitAuthorName = source.CommitAuthorName;
+      target.CommitAuthorEmail = source.CommitAuthorEmail;
+      target.ReadOnly = source.ReadOnly;
+
       return target;
     }
 
@@ -299,8 +312,8 @@ namespace System.IO.Abstraction.Explorer {
       }
 
       string protocol = TrimOrEmpty(connection.Protocol).ToLowerInvariant();
-      if (protocol != ProtocolFtp && protocol != ProtocolSftp) {
-        return "The protocol must be '" + ProtocolFtp + "' or '" + ProtocolSftp + "'.";
+      if (protocol != ProtocolFtp && protocol != ProtocolSftp && protocol != ProtocolGit) {
+        return "The protocol must be '" + ProtocolFtp + "', '" + ProtocolSftp + "' or '" + ProtocolGit + "'.";
       }
 
       lock (_SyncRoot) {
@@ -317,6 +330,14 @@ namespace System.IO.Abstraction.Explorer {
         candidate.Settings.Protocol = protocol;
         candidate.Settings.Host = TrimOrEmpty(connection.Host);
         candidate.Settings.UserName = TrimOrEmpty(connection.UserName);
+
+        if (protocol == ProtocolGit) {
+          candidate.Settings.RepositoryUrl = TrimOrEmpty(connection.RepositoryUrl);
+          candidate.Settings.Branch = TrimOrEmpty(connection.Branch);
+          candidate.Settings.Host = GetHostOfUrl(candidate.Settings.RepositoryUrl);
+          candidate.Settings.Authentication = NormalizeGitAuthentication(connection.Authentication);
+        }
+
         if (string.IsNullOrWhiteSpace(candidate.Settings.DisplayName)) {
           candidate.Settings.DisplayName = candidate.Settings.Host;
         }
@@ -324,7 +345,7 @@ namespace System.IO.Abstraction.Explorer {
         if (protocol == ProtocolSftp) {
           candidate.Settings.HostKeyFingerprint = AfsSftpConnectionSettings.NormalizeFingerprint(connection.HostKeyFingerprint);
         }
-        else {
+        else if (protocol == ProtocolFtp) {
           candidate.Settings.ServerCertificateThumbprint = AfsFtpConnectionSettings.NormalizeThumbprint(connection.ServerCertificateThumbprint);
         }
 
@@ -392,6 +413,10 @@ namespace System.IO.Abstraction.Explorer {
 
         if (record.Settings.Protocol == ProtocolSftp) {
           return this.CreateSftpSettings(record).Validate();
+        }
+
+        if (record.Settings.Protocol == ProtocolGit) {
+          return this.ValidateGitRecord(record);
         }
 
         AfsFtpConnectionSettings ftpSettings = this.CreateFtpSettings(record);
@@ -547,6 +572,145 @@ namespace System.IO.Abstraction.Explorer {
       return settings;
     }
 
+    #region " git "
+
+    /// <summary>
+    /// Git authentication: HTTP Basic with the stored password / access token (default, works with every Git server).
+    /// </summary>
+    public const string GitAuthenticationToken = "Token";
+
+    /// <summary>
+    /// Git authentication: the stored password / access token is sent as 'Bearer' token.
+    /// </summary>
+    public const string GitAuthenticationBearer = "Bearer";
+
+    /// <summary>
+    /// Git authentication: none (public repositories, read access).
+    /// </summary>
+    public const string GitAuthenticationAnonymous = "Anonymous";
+
+    private static string GetHostOfUrl(string url) {
+
+      Uri uri;
+      if (Uri.TryCreate(url, UriKind.Absolute, out uri)) {
+        return uri.Host;
+      }
+
+      return string.Empty;
+    }
+
+    /// <summary>
+    /// Maps the authentication to its canonical spelling (empty or the DTO default 'Password' = 'Token').
+    /// Unknown values are returned unchanged (they are rejected by the validation).
+    /// </summary>
+    private static string NormalizeGitAuthentication(string authentication) {
+
+      string value = TrimOrEmpty(authentication);
+
+      if (value.Length == 0 || string.Equals(value, "Password", StringComparison.OrdinalIgnoreCase)) {
+        return GitAuthenticationToken;
+      }
+
+      foreach (string known in new string[] { GitAuthenticationToken, GitAuthenticationBearer, GitAuthenticationAnonymous }) {
+        if (string.Equals(value, known, StringComparison.OrdinalIgnoreCase)) {
+          return known;
+        }
+      }
+
+      return value;
+    }
+
+    private static string NormalizeRootPathKey(string rootPath) {
+
+      string path = TrimOrEmpty(rootPath).Replace('\\', '/').Trim('/');
+
+      return "/" + path;
+    }
+
+    private string ValidateGitRecord(AfsRemoteConnectionRecord record) {
+
+      AfsGitConnectionSettings settings = this.CreateGitSettings(record);
+
+      string validationError = settings.Validate();
+      if (validationError.Length > 0) {
+        return validationError;
+      }
+
+      string authentication = record.Settings.Authentication;
+      bool isKnownAuthentication = (
+        authentication == GitAuthenticationToken ||
+        authentication == GitAuthenticationBearer ||
+        authentication == GitAuthenticationAnonymous
+      );
+
+      if (!isKnownAuthentication) {
+        return (
+          "The value '" + authentication + "' is not valid for 'Authentication' (allowed: " +
+          GitAuthenticationToken + ", " + GitAuthenticationBearer + ", " + GitAuthenticationAnonymous + ")."
+        );
+      }
+
+      if (authentication != GitAuthenticationAnonymous && string.IsNullOrEmpty(record.ProtectedPassword)) {
+        return "An access token (or password) is required for the authentication '" + authentication + "'.";
+      }
+
+      Uri uri = new Uri(settings.GetNormalizedRepositoryUrl());
+      if (uri.Scheme != Uri.UriSchemeHttps && !record.Settings.AllowUnencrypted) {
+        return "Unencrypted HTTP repository URLs require the explicit opt-in 'AllowUnencrypted' (insecure!).";
+      }
+
+      // throws an ArgumentException for invalid user names
+      this.CreateGitCredentialSource(record);
+
+      return string.Empty;
+    }
+
+    /// <summary>
+    /// Must be called within the lock (or with a record, which is not yet shared).
+    /// </summary>
+    private AfsGitConnectionSettings CreateGitSettings(AfsRemoteConnectionRecord record) {
+
+      AfsRemoteConnectionInfo info = record.Settings;
+      AfsGitConnectionSettings settings = new AfsGitConnectionSettings();
+
+      settings.RepositoryUrl = info.RepositoryUrl;
+      settings.Branch = info.Branch;
+      settings.ReadOnly = info.ReadOnly;
+      settings.TimeoutSeconds = info.TimeoutSeconds;
+      settings.MaxConnections = info.MaxConnections;
+
+      if (!string.IsNullOrWhiteSpace(info.CommitAuthorName)) {
+        settings.CommitAuthorName = info.CommitAuthorName.Trim();
+      }
+
+      if (!string.IsNullOrWhiteSpace(info.CommitAuthorEmail)) {
+        settings.CommitAuthorEmail = info.CommitAuthorEmail.Trim();
+      }
+
+      return settings;
+    }
+
+    /// <summary>
+    /// Returns null for anonymous access. Must be called within the lock (or with a record, which is not yet shared).
+    /// </summary>
+    private IAfsGitCredentialSource CreateGitCredentialSource(AfsRemoteConnectionRecord record) {
+
+      string authentication = record.Settings.Authentication;
+      if (authentication == GitAuthenticationAnonymous) {
+        return null;
+      }
+
+      string token = _Protector.Unprotect(record.ProtectedPassword);
+
+      if (authentication == GitAuthenticationBearer) {
+        return new AfsGitBearerCredentialSource(() => token);
+      }
+
+      return new AfsGitBasicCredentialSource(record.Settings.UserName, token);
+    }
+
+    #endregion
+
     private AfsRemoteConnectionRecord RequireRecord(string connectionId, string protocol) {
 
       AfsRemoteConnectionRecord record = this.FindRecord(connectionId);
@@ -608,12 +772,36 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
+    /// Creates (or returns the already created) repository for a Git connection and root path. The connector is shared,
+    /// because it caches the snapshot of the branch (no network access happens here).
+    /// </summary>
+    public AfsGitConnector CreateGitRepository(string connectionId, string rootPath) {
+
+      lock (_SyncRoot) {
+
+        AfsRemoteConnectionRecord record = this.RequireRecord(connectionId, ProtocolGit);
+        string key = record.Settings.ConnectionId + "|" + NormalizeRootPathKey(rootPath);
+
+        AfsGitConnector connector;
+        if (!_GitConnectors.TryGetValue(key, out connector)) {
+          connector = new AfsGitConnector(this.CreateGitSettings(record), this.CreateGitCredentialSource(record), rootPath);
+          _GitConnectors[key] = connector;
+        }
+
+        return connector;
+      }
+
+    }
+
+    /// <summary>
     /// Tests a stored connection by listing the given directory (uses a dedicated session, not the pool).
     /// </summary>
     public string TestConnection(string connectionId, string rootPath) {
 
       AfsFtpConnectionSettings ftpSettings = null;
       AfsSftpConnectionSettings sftpSettings = null;
+      AfsGitConnectionSettings gitSettings = null;
+      IAfsGitCredentialSource gitCredentialSource = null;
 
       lock (_SyncRoot) {
 
@@ -625,6 +813,10 @@ namespace System.IO.Abstraction.Explorer {
         if (record.Settings.Protocol == ProtocolSftp) {
           sftpSettings = this.CreateSftpSettings(record);
         }
+        else if (record.Settings.Protocol == ProtocolGit) {
+          gitSettings = this.CreateGitSettings(record);
+          gitCredentialSource = this.CreateGitCredentialSource(record);
+        }
         else {
           ftpSettings = this.CreateFtpSettings(record);
         }
@@ -633,6 +825,10 @@ namespace System.IO.Abstraction.Explorer {
 
       if (sftpSettings != null) {
         return AfsSftpConnector.Test(sftpSettings, rootPath);
+      }
+
+      if (gitSettings != null) {
+        return AfsGitConnector.Test(gitSettings, gitCredentialSource, rootPath);
       }
 
       return AfsFtpConnector.Test(ftpSettings, rootPath);
@@ -649,6 +845,17 @@ namespace System.IO.Abstraction.Explorer {
         pool.Dispose();
       }
 
+      string keyPrefix = connectionId + "|";
+      string[] gitKeys = _GitConnectors.Keys.Where(
+        (string k) => k.StartsWith(keyPrefix, StringComparison.OrdinalIgnoreCase)
+      ).ToArray();
+
+      foreach (string gitKey in gitKeys) {
+        AfsGitConnector connector = _GitConnectors[gitKey];
+        _GitConnectors.Remove(gitKey);
+        connector.Dispose();
+      }
+
     }
 
     /// <summary>
@@ -663,6 +870,12 @@ namespace System.IO.Abstraction.Explorer {
         }
 
         _Pools.Clear();
+
+        foreach (AfsGitConnector connector in _GitConnectors.Values) {
+          connector.Dispose();
+        }
+
+        _GitConnectors.Clear();
       }
 
     }

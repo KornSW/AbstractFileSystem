@@ -4,8 +4,8 @@ using System.Linq;
 namespace System.IO.Abstraction.Explorer {
 
   /// <summary>
-  /// Provider types 'ftp' (FTP/FTPS) and 'sftp': mount a directory of a remote server. The credentials are NOT part
-  /// of the mount definition - the mount references a server-side connection (see AfsRemoteConnectionManager).
+  /// Provider types 'ftp' (FTP/FTPS), 'sftp' and 'git': mount a directory of a remote server / Git repository. The credentials
+  /// are NOT part of the mount definition - the mount references a server-side connection (see AfsRemoteConnectionManager).
   /// </summary>
   public class AfsRemoteRepositoryProviderFactory : IAfsRepositoryProviderFactory {
 
@@ -17,7 +17,7 @@ namespace System.IO.Abstraction.Explorer {
     private string _Protocol;
 
     /// <summary>
-    /// Creates the factory for one protocol ('ftp' or 'sftp', see AfsRemoteConnectionManager.ProtocolFtp/ProtocolSftp).
+    /// Creates the factory for one protocol ('ftp', 'sftp' or 'git', see AfsRemoteConnectionManager.Protocol...).
     /// </summary>
     public AfsRemoteRepositoryProviderFactory(AfsRemoteConnectionManager connectionManager, string protocol) {
 
@@ -25,8 +25,14 @@ namespace System.IO.Abstraction.Explorer {
         throw new ArgumentNullException(nameof(connectionManager));
       }
 
-      if (protocol != AfsRemoteConnectionManager.ProtocolFtp && protocol != AfsRemoteConnectionManager.ProtocolSftp) {
-        throw new ArgumentException("The protocol must be 'ftp' or 'sftp'.", nameof(protocol));
+      bool isKnownProtocol = (
+        protocol == AfsRemoteConnectionManager.ProtocolFtp ||
+        protocol == AfsRemoteConnectionManager.ProtocolSftp ||
+        protocol == AfsRemoteConnectionManager.ProtocolGit
+      );
+
+      if (!isKnownProtocol) {
+        throw new ArgumentException("The protocol must be 'ftp', 'sftp' or 'git'.", nameof(protocol));
       }
 
       _ConnectionManager = connectionManager;
@@ -53,12 +59,23 @@ namespace System.IO.Abstraction.Explorer {
           "(see 'Provider setup'). RootPath: optional directory on the server."
         );
 
+        string rootPathDescription = "Optional directory on the server";
+
         if (_Protocol == AfsRemoteConnectionManager.ProtocolSftp) {
           displayName = "SFTP server (SSH)";
           description = (
             "Mounts a directory of an SFTP server (SSH file transfer). Connection: a server-side SFTP connection " +
             "(see 'Provider setup'). RootPath: optional directory on the server."
           );
+        }
+        else if (_Protocol == AfsRemoteConnectionManager.ProtocolGit) {
+          displayName = "Git repository";
+          description = (
+            "Mounts a directory of a branch of a Git repository (GitHub, Azure DevOps, GitLab, Gitea, ... - via the Git " +
+            "smart HTTP protocol, without a local clone). Every change is committed and pushed immediately. Connection: a " +
+            "server-side Git connection (see 'Provider setup'). RootPath: optional directory within the repository."
+          );
+          rootPathDescription = "Optional directory within the repository";
         }
 
         return new AfsProviderTypeDescriptor {
@@ -74,7 +91,7 @@ namespace System.IO.Abstraction.Explorer {
             },
             new AfsProviderSettingDescriptor {
               Name = RootPathSetting,
-              Description = "Optional directory on the server",
+              Description = rootPathDescription,
               Placeholder = "/"
             }
           }
@@ -119,6 +136,10 @@ namespace System.IO.Abstraction.Explorer {
 
       if (_Protocol == AfsRemoteConnectionManager.ProtocolSftp) {
         return _ConnectionManager.CreateSftpRepository(connectionId, rootPath);
+      }
+
+      if (_Protocol == AfsRemoteConnectionManager.ProtocolGit) {
+        return _ConnectionManager.CreateGitRepository(connectionId, rootPath);
       }
 
       return _ConnectionManager.CreateFtpRepository(connectionId, rootPath);

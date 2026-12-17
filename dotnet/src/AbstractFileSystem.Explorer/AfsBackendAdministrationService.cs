@@ -241,7 +241,7 @@ namespace System.IO.Abstraction.Explorer {
     private AfsRemoteConnectionManager RequireRemoteConnectionManager() {
 
       if (_RemoteConnectionManager == null) {
-        throw new InvalidOperationException("The FTP/SFTP integration is not enabled on this backend.");
+        throw new InvalidOperationException("The FTP/SFTP/Git integration is not enabled on this backend.");
       }
 
       return _RemoteConnectionManager;

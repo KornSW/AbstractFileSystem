@@ -3,20 +3,34 @@
   <metadata>
     <id>KornSW.AbstractFileSystem.OneDriveConnector</id>
     <version>2.2.0</version>
-    <title>AbstractFileSystem - Common</title>
+    <title>AbstractFileSystem - OneDriveConnector</title>
     <authors>KornSW</authors>
     <owners>(public domain)</owners>
     <copyright>KornSW</copyright>
-    <description>AbstractFileSystem - Common</description>
+    <description>AbstractFileSystem - OneDriveConnector</description>
     <tags>AFS Abstract FileSystem</tags>
     <!-- https://spdx.org/licenses/ -->
     <license type="expression">GPL-3.0-only</license>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <icon>PackageIcon.png</icon>
     <projectUrl>https://github.com/KornSW/AbstractFileSystem</projectUrl>
-    <dependencies>  
+    <dependencies>
+      <!-- (configuration for the Versioning-Util, which is not part of the xml-schema, because it's a pre-processor)
+      "KVU": {
+        "versioningTwins":[
+          "KornSW.AbstractFileSystem.RepositoryContract"
+        ],
+        "dependencySync": {
+          "addMissing":true, "updateExisting":true, "allowDowngrades":true, "removeOrphaned":false,
+          "constraintLevel":"SEM-SAFE",
+          "sources": [
+            { "origin":"src\\AbstractFileSystem.OneDriveConnector.net8.0\\AbstractFileSystem.OneDriveConnector.net8.0.csproj", "targetFramework":"=" },
+            { "origin":"src\\AbstractFileSystem.OneDriveConnector.net10.0\\AbstractFileSystem.OneDriveConnector.net10.0.csproj", "targetFramework":"=" }
+          ]
+        }
+      } -->
       <group targetFramework="net8.0">
-        <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />  
+        <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
         <dependency id="Newtonsoft.Json" version="[13.0.3,14.0)" />
         <dependency id="UJMW.DynamicClient" version="4.0.2" />
       </group>
@@ -31,12 +45,12 @@
     <!-- https://docs.microsoft.com/en-us/nuget/create-packages/creating-a-package#from-a-convention-based-working-directory -->
     <file src="PackageIcon.png" target="" />
     <!-- .NET 8.0 -->
-    <file src="dist\bin-net8.0\KornSW.AFS.OneDriveConnector.dll" target="lib/net8.0" />
-    <file src="dist\bin-net8.0\KornSW.AFS.OneDriveConnector.xml" target="lib/net8.0" />
-    <file src="dist\bin-net8.0\KornSW.AFS.OneDriveConnector.pdb" target="lib/net8.0" />
+    <file src="dist\Shared\net8.0\KornSW.AFS.OneDriveConnector.dll" target="lib/net8.0" />
+    <file src="dist\Shared\net8.0\KornSW.AFS.OneDriveConnector.xml" target="lib/net8.0" />
+    <file src="dist\Shared\net8.0\KornSW.AFS.OneDriveConnector.pdb" target="lib/net8.0" />
     <!-- .NET 10.0 -->
-    <file src="dist\bin-net10.0\KornSW.AFS.OneDriveConnector.dll" target="lib/net10.0" />
-    <file src="dist\bin-net10.0\KornSW.AFS.OneDriveConnector.xml" target="lib/net10.0" />
-    <file src="dist\bin-net10.0\KornSW.AFS.OneDriveConnector.pdb" target="lib/net10.0" />
+    <file src="dist\Shared\net10.0\KornSW.AFS.OneDriveConnector.dll" target="lib/net10.0" />
+    <file src="dist\Shared\net10.0\KornSW.AFS.OneDriveConnector.xml" target="lib/net10.0" />
+    <file src="dist\Shared\net10.0\KornSW.AFS.OneDriveConnector.pdb" target="lib/net10.0" />
   </files>
 </package>

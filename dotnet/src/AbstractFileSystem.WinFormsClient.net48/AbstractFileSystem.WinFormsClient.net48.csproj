@@ -20,28 +20,28 @@
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;DEBUG;NET46</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;NET46</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x86'">
     <DebugSymbols>true</DebugSymbols>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;DEBUG;NET46</DefineConstants>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
     <DebugType>full</DebugType>
     <PlatformTarget>x86</PlatformTarget>
@@ -51,7 +51,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x86'">
     <OutputPath>bin\x86\Release\</OutputPath>
     <DefineConstants>TRACE;NET46</DefineConstants>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <Optimize>true</Optimize>
     <NoWarn>1591</NoWarn>
     <DebugType>pdbonly</DebugType>
@@ -61,9 +61,9 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
     <DebugSymbols>true</DebugSymbols>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;DEBUG;NET46</DefineConstants>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
     <DebugType>full</DebugType>
     <PlatformTarget>x64</PlatformTarget>
@@ -73,7 +73,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
     <OutputPath>bin\x64\Release\</OutputPath>
     <DefineConstants>TRACE;NET46</DefineConstants>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.WinFormsClient.xml</DocumentationFile>
     <Optimize>true</Optimize>
     <NoWarn>1591</NoWarn>
     <DebugType>pdbonly</DebugType>

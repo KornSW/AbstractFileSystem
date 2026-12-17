@@ -1,37 +1,78 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>AFS-Explorer.SshService</AssemblyName>
-    <RootNamespace>System.IO.Abstraction.Explorer.SshService</RootNamespace>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
-    <Version>2.2.0</Version>
-  </PropertyGroup>
+	<!-- PROJECT -->
 
-  <!--
-    The SSH transport (key exchange, encryption, authentication, channels) is provided by Microsoft.DevTunnels.Ssh (MIT).
-    The SFTP subsystem (AfsSftpServer) and the SCP protocol (AfsScpServer) are part of AbstractFileSystem.Explorer
-    and have no package dependencies.
-  -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>AFS-Explorer.SshService</AssemblyName>
+		<RootNamespace>System.IO.Abstraction.Explorer.SshService</RootNamespace>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+	<!-- META DATA -->
 
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
+	<PropertyGroup>
+		<PackageId>AFS-Explorer.SshService</PackageId>
+		<Description>AFS-Explorer as SSH service (SFTP / SCP access to the mount tree).</Description>
+		<Product>AFS-Explorer</Product>
+		<PackageTags></PackageTags>
+		<Company>(public domain)</Company>
+		<Copyright>KornSW</Copyright>
+		<Authors>KornSW</Authors>
+    <!-- VERSION -->
+		<Version>2.2.0</Version>
+		<AssemblyVersion>2.2.0</AssemblyVersion>
+		<FileVersion>2.2.0</FileVersion>
+	</PropertyGroup>
+	<!-- BUILD -->
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.DevTunnels.Ssh" Version="3.12.42" />
-  </ItemGroup>
+	<PropertyGroup>
+		<OutputPath>..\..\dist\AfsExplorer-SshService</OutputPath>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+		<NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+		<DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+		<Optimize>False</Optimize>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <None Update="appsettings.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Release'">
+		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<!-- REFERENCES -->
+
+	<!--
+		The SSH transport (key exchange, encryption, authentication, channels) is provided by Microsoft.DevTunnels.Ssh (MIT).
+		The SFTP subsystem (AfsSftpServer) and the SCP protocol (AfsScpServer) are part of AbstractFileSystem.Explorer
+		and have no package dependencies.
+	-->
+
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.DevTunnels.Ssh" Version="3.12.42" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\AbstractFileSystem.Explorer\AbstractFileSystem.Explorer.csproj" />
+	</ItemGroup>
+
+	<!-- INCLUDEs and FILEs -->
+
+	<ItemGroup>
+		<None Update="appsettings.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+	</ItemGroup>
 
 </Project>

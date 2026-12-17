@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace System.IO.Abstraction.Ftp {
+namespace System.IO.Abstraction {
 
   /// <summary>
   /// An entry of a remote directory listing.
@@ -31,6 +31,9 @@ namespace System.IO.Abstraction.Ftp {
       }
     }
 
+    /// <summary>
+    /// The content size in bytes (-1 = unknown; see 'AfsRemoteRepositoryBase.ResolveContentSize').
+    /// </summary>
     public long Size {
       get {
         return _Size;
@@ -67,7 +70,7 @@ namespace System.IO.Abstraction.Ftp {
   }
 
   /// <summary>
-  /// A connected session to a remote file server (FTP/FTPS or SFTP). All paths are absolute server paths ('/a/b').
+  /// A connected session to a remote file server (e.g. FTP/FTPS, SFTP or Git). All paths are absolute server paths ('/a/b').
   /// Sessions are NOT thread safe - they are leased exclusively from an 'AfsRemoteSessionPool'.
   /// </summary>
   public interface IAfsRemoteFileSession : IDisposable {

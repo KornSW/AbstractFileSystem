@@ -1,61 +1,70 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- PROJECT -->
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>KornSW.AFS.MvcSupport</AssemblyName>
     <RootNamespace>System</RootNamespace>
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
-  
+
+  <!-- META DATA -->
+
   <PropertyGroup>
-    <PackageId>SmartStandards.AuthTokenHandling.MvcSupport</PackageId>
-    <Description>AbstractFileSystem.MvcSupport</Description>
+    <PackageId>KornSW.AFS.MvcSupport</PackageId>
+    <Description>KornSW.AFS.MvcSupport</Description>
     <Product>AbstractFileSystem.MvcSupport</Product>
+    <PackageTags></PackageTags>
     <Company>(public domain)</Company>
     <Copyright>KornSW</Copyright>
+    <Authors>KornSW</Authors>
+    <!-- VERSION -->
     <Version>2.2.0</Version>
     <AssemblyVersion>2.2.0</AssemblyVersion>
-    <Authors>KornSW</Authors>
     <FileVersion>2.2.0</FileVersion>
-    <PackageTags></PackageTags>
-  </PropertyGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DocumentationFile>..\..\dist\bin-net10.0\KornSW.AFS.MvcSupport.xml</DocumentationFile>
-    <OutputPath>..\..\dist\bin-net10.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\..\dist\bin-net10.0\</OutputPath>
-    <DocumentationFile>..\..\dist\bin-net10.0\KornSW.AFS.MvcSupport.xml</DocumentationFile>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\Shared</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
   </PropertyGroup>
 
-  <Import Project="..\AbstractFileSystem.MvcSupport\AbstractFileSystem.MvcSupport.projitems" Label="Shared" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
+
+  <!-- REFERENCES -->
 
   <ItemGroup>
-    
-    <!-- IMPORTANT: this package is made for the ASP.NET Core ecosystem ONLY -->
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    
-    <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.8" />
-    
-    
-    
-    <!--<PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.2.0" />-->
-    
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    
+		<!-- IMPORTANT: this package is made for the ASP.NET Core ecosystem ONLY -->
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.8" />
+		<!--<PackageReference Include="Microsoft.AspNetCore.StaticFiles" Version="2.2.0" />-->
+		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AbstractFileSystem.net10.0\AbstractFileSystem.Common.net10.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
   </ItemGroup>
+
+  <!-- SHARED PROJECTS -->
+
+  <Import Project="..\AbstractFileSystem.MvcSupport\AbstractFileSystem.MvcSupport.projitems" Label="Shared" />
 
 </Project>

@@ -188,7 +188,7 @@ namespace System.IO.Abstraction {
       }
 
       try {
-#if NET5
+#if NET_CORE
         return Directory.GetFiles(directoryFullName, fileNameMatch, CreateSafeEnumerationOptions());
 #else
         return Directory.GetFiles(directoryFullName, fileNameMatch);
@@ -207,7 +207,7 @@ namespace System.IO.Abstraction {
     private static string[] SafeGetDirectories(string directoryFullName) {
 
       try {
-#if NET5
+#if NET_CORE
         return Directory.GetDirectories(directoryFullName, "*", CreateSafeEnumerationOptions());
 #else
         return Directory.GetDirectories(directoryFullName);
@@ -219,7 +219,7 @@ namespace System.IO.Abstraction {
 
     }
 
-#if NET5
+#if NET_CORE
     /// <summary>
     /// Same semantics as the classic overloads (hidden/system entries included, non recursive),
     /// but inaccessible entries are skipped without throwing an exception at all.

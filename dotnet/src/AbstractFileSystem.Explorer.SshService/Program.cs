@@ -150,6 +150,7 @@ namespace System.IO.Abstraction.Explorer.SshService {
 				);
 				registry.Register(new AfsRemoteRepositoryProviderFactory(remoteConnectionManager, AfsRemoteConnectionManager.ProtocolFtp));
 				registry.Register(new AfsRemoteRepositoryProviderFactory(remoteConnectionManager, AfsRemoteConnectionManager.ProtocolSftp));
+				registry.Register(new AfsRemoteRepositoryProviderFactory(remoteConnectionManager, AfsRemoteConnectionManager.ProtocolGit));
 			}
 
 			string displayName = config.GetValue<string>("AfsExplorer:DisplayName");

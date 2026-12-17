@@ -2,7 +2,7 @@
 namespace System.IO.Abstraction.Explorer {
 
   /// <summary>
-  /// Describes a (server-side) FTP/FTPS or SFTP connection. Secrets (password, private key, passphrase,
+  /// Describes a (server-side) FTP/FTPS, SFTP or Git connection. Secrets (password / access token, private key, passphrase,
   /// client certificate) are never returned - the corresponding properties are write-only (empty = keep the current value)
   /// and the 'Has...' flags indicate whether a secret is stored. Enum-like settings are transported as strings
   /// (unknown values are rejected by the server).
@@ -43,6 +43,12 @@ namespace System.IO.Abstraction.Explorer {
     private string _HostKeyFingerprint = string.Empty;
     private int _KeepAliveSeconds = 30;
 
+    private string _RepositoryUrl = string.Empty;
+    private string _Branch = string.Empty;
+    private string _CommitAuthorName = string.Empty;
+    private string _CommitAuthorEmail = string.Empty;
+    private bool _ReadOnly = false;
+
     /// <summary>
     /// Unique id (referenced by the 'ConnectionId' setting of 'ftp'/'sftp' mounts). Empty = create a new connection.
     /// </summary>
@@ -65,7 +71,7 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// 'ftp' (FTP/FTPS) or 'sftp'. Cannot be changed for an existing connection.
+    /// 'ftp' (FTP/FTPS), 'sftp' or 'git' (any Git smart HTTP server). Cannot be changed for an existing connection.
     /// </summary>
     public string Protocol {
       get {
@@ -170,7 +176,7 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// FTP only: explicit opt-in for plain FTP / unprotected data channels.
+    /// FTP: explicit opt-in for plain FTP / unprotected data channels. Git: explicit opt-in for HTTP repository URLs.
     /// </summary>
     public bool AllowUnencrypted {
       get {
@@ -317,7 +323,9 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     /// <summary>
-    /// SFTP only: 'Password' (default), 'PrivateKey', 'PrivateKeyAndPassword' or 'KeyboardInteractive'.
+    /// SFTP: 'Password' (default), 'PrivateKey', 'PrivateKeyAndPassword' or 'KeyboardInteractive'.
+    /// Git: 'Token' (default - HTTP Basic with the password / access token, the scheme of the Git command line client),
+    /// 'Bearer' (the password is sent as bearer token) or 'Anonymous'.
     /// </summary>
     public string Authentication {
       get {
@@ -382,6 +390,67 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _KeepAliveSeconds = value;
+      }
+    }
+
+    /// <summary>
+    /// Git only: the HTTPS URL of the repository (exactly the URL used for 'git clone', without credentials).
+    /// HTTP URLs require 'AllowUnencrypted'.
+    /// </summary>
+    public string RepositoryUrl {
+      get {
+        return _RepositoryUrl;
+      }
+      set {
+        _RepositoryUrl = value;
+      }
+    }
+
+    /// <summary>
+    /// Git only: the branch (empty = the default branch of the repository).
+    /// </summary>
+    public string Branch {
+      get {
+        return _Branch;
+      }
+      set {
+        _Branch = value;
+      }
+    }
+
+    /// <summary>
+    /// Git only: author name of the commits (empty = connector default).
+    /// </summary>
+    public string CommitAuthorName {
+      get {
+        return _CommitAuthorName;
+      }
+      set {
+        _CommitAuthorName = value;
+      }
+    }
+
+    /// <summary>
+    /// Git only: author e-mail of the commits (empty = connector default).
+    /// </summary>
+    public string CommitAuthorEmail {
+      get {
+        return _CommitAuthorEmail;
+      }
+      set {
+        _CommitAuthorEmail = value;
+      }
+    }
+
+    /// <summary>
+    /// Git only: no commits / pushes (all write operations are rejected).
+    /// </summary>
+    public bool ReadOnly {
+      get {
+        return _ReadOnly;
+      }
+      set {
+        _ReadOnly = value;
       }
     }
 

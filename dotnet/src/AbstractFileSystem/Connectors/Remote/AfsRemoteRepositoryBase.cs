@@ -3,10 +3,10 @@ using System.Diagnostics;
 using System.Linq;
 using Utils;
 
-namespace System.IO.Abstraction.Ftp {
+namespace System.IO.Abstraction {
 
   /// <summary>
-  /// Common IAfsRepository implementation for remote file servers (FTP/FTPS and SFTP), which are accessed via
+  /// Common IAfsRepository implementation for remote file servers (e.g. FTP/FTPS, SFTP or Git), which are accessed via
   /// pooled 'IAfsRemoteFileSession's. Provides the same semantics as the 'AfsLocalRepository' (keys like '/dir/file',
   /// managed 'Directory' value range, OTP based content operations).
   /// </summary>
@@ -204,6 +204,45 @@ namespace System.IO.Abstraction.Ftp {
       }
     }
 
+    /// <summary>
+    /// True, if the parent directories of a file must be created explicitly before the file is written or moved.
+    /// Backends with implicit directories (like Git, where a directory exists as long as it contains a file) return false.
+    /// </summary>
+    protected virtual bool RequiresExplicitParentDirectories {
+      get {
+        return true;
+      }
+    }
+
+    /// <summary>
+    /// True, if directory listings should be cached for a few seconds. Backends which already provide listings
+    /// from a local snapshot (and whose changes can implicitly affect ancestor directories) return false.
+    /// </summary>
+    protected virtual bool UseListingCache {
+      get {
+        return true;
+      }
+    }
+
+    /// <summary>
+    /// True, if the repository must not be modified (all write operations are rejected).
+    /// </summary>
+    protected virtual bool IsReadOnly {
+      get {
+        return false;
+      }
+    }
+
+    /// <summary>
+    /// Returns the content size of a file for a pull operation. The default implementation returns the size of the
+    /// listing entry - backends which cannot provide the size within the listing (Size = -1) must override this.
+    /// </summary>
+    /// <param name="remotePath">The absolute path of the file on the server.</param>
+    /// <param name="entry">The listing entry of the file.</param>
+    protected virtual long ResolveContentSize(string remotePath, AfsRemoteEntry entry) {
+      return entry.Size;
+    }
+
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     internal virtual string InfoString {
       get {
@@ -289,6 +328,12 @@ namespace System.IO.Abstraction.Ftp {
     /// </summary>
     private AfsRemoteEntry[] ListEntries(string directoryKey) {
 
+      string remotePath = this.ToRemotePath(directoryKey);
+
+      if (!this.UseListingCache) {
+        return _Pool.Execute<AfsRemoteEntry[]>((IAfsRemoteFileSession s) => s.ListDirectory(remotePath));
+      }
+
       lock (_ListingCache) {
 
         CachedListing cached;
@@ -298,7 +343,6 @@ namespace System.IO.Abstraction.Ftp {
 
       }
 
-      string remotePath = this.ToRemotePath(directoryKey);
       AfsRemoteEntry[] entries = _Pool.Execute<AfsRemoteEntry[]>((IAfsRemoteFileSession s) => s.ListDirectory(remotePath));
 
       lock (_ListingCache) {
@@ -436,13 +480,13 @@ namespace System.IO.Abstraction.Ftp {
       AfsRepositoryCapabilities capabilities = new AfsRepositoryCapabilities();
       capabilities.CanListFilesAndAttributes = true;
       capabilities.CanSearchFilesByContent = false;
-      capabilities.CanUpdateKeys = true;
-      capabilities.CanUpdateAttributes = true;
+      capabilities.CanUpdateKeys = !this.IsReadOnly;
+      capabilities.CanUpdateAttributes = !this.IsReadOnly;
       capabilities.CanLoadThumnails = false;
-      capabilities.CanCreateNewFile = true;
-      capabilities.CanCreateOverwriteFile = true;
-      capabilities.CanAppendContent = this.SupportsAppend;
-      capabilities.CanDeleteFile = true;
+      capabilities.CanCreateNewFile = !this.IsReadOnly;
+      capabilities.CanCreateOverwriteFile = !this.IsReadOnly;
+      capabilities.CanAppendContent = (this.SupportsAppend && !this.IsReadOnly);
+      capabilities.CanDeleteFile = !this.IsReadOnly;
       capabilities.CanDownloadFileContent = true;
 
       return capabilities;
@@ -452,8 +496,8 @@ namespace System.IO.Abstraction.Ftp {
 
       return new AfsAttributeDescriptor[] {
         AfsWellknownAttributes.FileFullName(),
-        AfsWellknownAttributes.FileName(updatable: true),
-        AfsWellknownAttributes.Directory(updatable: true),
+        AfsWellknownAttributes.FileName(updatable: !this.IsReadOnly),
+        AfsWellknownAttributes.Directory(updatable: !this.IsReadOnly),
         AfsWellknownAttributes.FileSizeBytes(),
         AfsWellknownAttributes.TimeOfCreation(),
         AfsWellknownAttributes.TimeOfLastWrite()
@@ -461,11 +505,11 @@ namespace System.IO.Abstraction.Ftp {
     }
 
     public bool CanDelete(string[] fileKeys) {
-      return true;
+      return !this.IsReadOnly;
     }
 
     public bool CanOverwrite(string[] fileKeys) {
-      return true;
+      return !this.IsReadOnly;
     }
 
     public bool CanDownloadContent(string[] fileKeys) {
@@ -473,7 +517,7 @@ namespace System.IO.Abstraction.Ftp {
     }
 
     public bool CanUpdateAttributes(string[] fileKeys) {
-      return true;
+      return !this.IsReadOnly;
     }
 
     /// <summary>
@@ -499,7 +543,7 @@ namespace System.IO.Abstraction.Ftp {
         return attributes;
       }
 
-      if (includedAttributeNames.Contains(AfsWellknownAttributeNames.FileSizeBytes)) {
+      if (includedAttributeNames.Contains(AfsWellknownAttributeNames.FileSizeBytes) && entry.Size >= 0) {
         attributes[AfsWellknownAttributeNames.FileSizeBytes] = entry.Size.ToString();
       }
 
@@ -673,6 +717,10 @@ namespace System.IO.Abstraction.Ftp {
     /// </summary>
     public bool UpdateKey(string oldFileKey, string newFileKey) {
 
+      if (this.IsReadOnly) {
+        return false;
+      }
+
       string oldKey = NormalizeKey(oldFileKey);
       string newKey = NormalizeKey(newFileKey);
 
@@ -683,7 +731,9 @@ namespace System.IO.Abstraction.Ftp {
       string newParentKey = GetParentKey(newKey);
 
       _Pool.Execute((IAfsRemoteFileSession session) => {
-        this.EnsureDirectory(session, newParentKey);
+        if (this.RequiresExplicitParentDirectories) {
+          this.EnsureDirectory(session, newParentKey);
+        }
         session.Rename(this.ToRemotePath(oldKey), this.ToRemotePath(newKey));
       });
 
@@ -757,6 +807,10 @@ namespace System.IO.Abstraction.Ftp {
     }
 
     public bool TryDeleteFile(string key) {
+
+      if (this.IsReadOnly) {
+        return false;
+      }
 
       string normalizedKey = NormalizeKey(key);
       if (this.FindFile(normalizedKey) == null) {
@@ -852,7 +906,9 @@ namespace System.IO.Abstraction.Ftp {
 
           if (operation.IsCreateNew) {
 
-            this.EnsureDirectory(session, parentKey);
+            if (this.RequiresExplicitParentDirectories) {
+              this.EnsureDirectory(session, parentKey);
+            }
 
             // re-check (without cache) - the file could have been created in the meantime
             AfsRemoteEntry[] entries = session.ListDirectory(this.ToRemotePath(parentKey));
@@ -909,7 +965,7 @@ namespace System.IO.Abstraction.Ftp {
       contentPushOtp = null;
       intendedFileKeyOnSuccess = null;
 
-      if (attributeValues == null) {
+      if (attributeValues == null || this.IsReadOnly) {
         return false;
       }
 
@@ -947,6 +1003,10 @@ namespace System.IO.Abstraction.Ftp {
 
       contentPushOtp = null;
 
+      if (this.IsReadOnly) {
+        return false;
+      }
+
       string normalizedKey = NormalizeKey(fileKey);
       if (this.FindFile(normalizedKey) == null) {
         return false;
@@ -962,7 +1022,7 @@ namespace System.IO.Abstraction.Ftp {
 
       contentPushOtp = null;
 
-      if (!this.SupportsAppend) {
+      if (!this.SupportsAppend || this.IsReadOnly) {
         return false;
       }
 
@@ -991,11 +1051,13 @@ namespace System.IO.Abstraction.Ftp {
         return false;
       }
 
+      long size = this.ResolveContentSize(this.ToRemotePath(normalizedKey), entry);
+
       // the read stream is opened lazily with the first chunk (at the requested offset)
-      ContentOperation operation = new ContentOperation(false, normalizedKey, false, false, entry.Size);
+      ContentOperation operation = new ContentOperation(false, normalizedKey, false, false, size);
 
       contentType = AfsMimeTypes.GetMimeTypeByFileName(entry.Name);
-      contentSizeBytes = entry.Size;
+      contentSizeBytes = size;
       contentPullOtp = this.RegisterContentOperation(operation);
 
       return true;
@@ -1120,7 +1182,7 @@ namespace System.IO.Abstraction.Ftp {
     /// </summary>
     public string[] GetValueRange(string attributeName, string filter, out bool isReadOnly) {
 
-      isReadOnly = false;
+      isReadOnly = this.IsReadOnly;
 
       if (attributeName != AfsWellknownAttributeNames.Directory) {
         isReadOnly = true;
@@ -1159,7 +1221,7 @@ namespace System.IO.Abstraction.Ftp {
     /// </summary>
     public bool TryAddToValueRange(string attributeName, string valueToAdd) {
 
-      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToAdd)) {
+      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToAdd) || this.IsReadOnly) {
         return false;
       }
 
@@ -1173,7 +1235,14 @@ namespace System.IO.Abstraction.Ftp {
         return existing.IsDirectory;
       }
 
-      _Pool.Execute((IAfsRemoteFileSession session) => this.EnsureDirectory(session, directoryKey));
+      if (this.RequiresExplicitParentDirectories) {
+        _Pool.Execute((IAfsRemoteFileSession session) => this.EnsureDirectory(session, directoryKey));
+      }
+      else {
+        // implicit parents: one call creates the whole path (e.g. one single commit for Git)
+        _Pool.Execute((IAfsRemoteFileSession session) => session.CreateDirectory(this.ToRemotePath(directoryKey)));
+      }
+
       this.InvalidateListing(GetParentKey(directoryKey));
 
       return true;
@@ -1184,7 +1253,7 @@ namespace System.IO.Abstraction.Ftp {
     /// </summary>
     public bool TryRemoveFromValueRange(string attributeName, string valueToRemove) {
 
-      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToRemove)) {
+      if (attributeName != AfsWellknownAttributeNames.Directory || string.IsNullOrWhiteSpace(valueToRemove) || this.IsReadOnly) {
         return false;
       }
 

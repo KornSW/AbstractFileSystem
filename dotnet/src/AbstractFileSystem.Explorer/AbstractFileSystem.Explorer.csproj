@@ -1,47 +1,81 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>KornSW.AFS.Explorer</AssemblyName>
-    <RootNamespace>System.IO.Abstraction.Explorer</RootNamespace>
-    <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
+	<!-- PROJECT -->
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<AssemblyName>KornSW.AFS.Explorer</AssemblyName>
+		<RootNamespace>System.IO.Abstraction.Explorer</RootNamespace>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+	</PropertyGroup>
+	<!-- META DATA -->
+
+	<PropertyGroup>
+		<PackageId>KornSW.AFS.Explorer</PackageId>
+		<Description>AFS-Explorer: mount tree, explorer services and embedded web UI (shared by the WebService and the Desktop host).</Description>
+		<Product>AFS-Explorer</Product>
+		<PackageTags></PackageTags>
+		<Company>(public domain)</Company>
+		<Copyright>KornSW</Copyright>
+		<Authors>KornSW</Authors>
+    <!-- VERSION -->
+		<Version>2.2.0</Version>
+		<AssemblyVersion>2.2.0</AssemblyVersion>
+		<FileVersion>2.2.0</FileVersion>
+	</PropertyGroup>
+	<!-- BUILD -->
+
+	<PropertyGroup>
+		<OutputPath>..\..\dist\Shared</OutputPath>
+		<AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <Version>2.2.0</Version>
-    <AssemblyVersion>2.2.0</AssemblyVersion>
-    <FileVersion>2.2.0</FileVersion>
-    <PackageId>KornSW.AFS.Explorer</PackageId>
-    <Description>AFS-Explorer: mount tree, explorer services and embedded web UI (shared by the WebService and the Desktop host).</Description>
-    <Authors>KornSW</Authors>
-    <Copyright>KornSW</Copyright>
-  </PropertyGroup>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+		<NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+		<DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+		<Optimize>False</Optimize>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
-    <PackageReference Include="UJMW.DynamicClient" Version="5.8.1" />
-    <PackageReference Include="UJMW.DynamicController" Version="5.8.1" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling" Version="6.0.7" />
-  </ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Release'">
+		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<!-- REFERENCES -->
 
-  <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.net10.0\AbstractFileSystem.Common.net10.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.Explorer.Contract\AbstractFileSystem.Explorer.Contract.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.OneDriveConnector.net10.0\AbstractFileSystem.OneDriveConnector.net10.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.FtpConnector\AbstractFileSystem.FtpConnector.net10.0.csproj" />
-  </ItemGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <None Remove="Ui\**" />
-    <EmbeddedResource Include="Ui\**">
-      <LogicalName>AfsExplorerUi/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+		<PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.0" />
+		<PackageReference Include="UJMW.DynamicClient" Version="5.8.1" />
+		<PackageReference Include="UJMW.DynamicController" Version="5.8.1" />
+		<PackageReference Include="SmartStandards.AuthTokenHandling" Version="6.0.7" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\AbstractFileSystem.net10.0\AbstractFileSystem.Common.net10.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.Explorer.Contract\AbstractFileSystem.Explorer.Contract.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.OneDriveConnector.net10.0\AbstractFileSystem.OneDriveConnector.net10.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.FtpConnector\AbstractFileSystem.FtpConnector.net10.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.GitConnector\AbstractFileSystem.GitConnector.net10.0.csproj" />
+	</ItemGroup>
+
+	<!-- INCLUDEs and FILEs -->
+
+	<ItemGroup>
+		<None Remove="Ui\**" />
+		<EmbeddedResource Include="Ui\**">
+			<LogicalName>AfsExplorerUi/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+		</EmbeddedResource>
+	</ItemGroup>
 
 </Project>

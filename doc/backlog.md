@@ -14,3 +14,11 @@
 - The thumbnails view needs a fixed grid geometry (columns per row based on the pane width and `--thumb-size`).
 - Detail loading (`visibleDetailCandidates`) can then use the rendered window directly instead of measuring row positions.
 - Optional: style rows with pending details (CSS class `pending`), for example with dimmed detail columns.
+
+### Git-Connector: live verification and AFS-Explorer integration
+
+**Context:** `AfsGitConnector` (see [epic-git-connector.md](epics/epic-git-connector.md)) is implemented and tested against `git http-backend`.
+
+**Goal:**
+- Live test against GitHub (PAT) and Azure DevOps (PAT via Basic, Entra ID token via Bearer); document the negotiated protocol tier of Azure DevOps.
+- Provider factory `git` for the AFS-Explorer mount configuration (secret = token, from the secret store) and mount editor fields (repository URL, branch, root path, read-only, commit author).

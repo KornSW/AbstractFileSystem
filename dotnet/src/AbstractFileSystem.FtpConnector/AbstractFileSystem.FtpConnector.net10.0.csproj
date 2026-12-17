@@ -1,18 +1,55 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- PROJECT -->
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>KornSW.AFS.FtpConnector</AssemblyName>
     <RootNamespace>System.IO.Abstraction.Ftp</RootNamespace>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <Version>2.2.0</Version>
-    <Description>AFS connectors for FTP, FTPS (explicit/implicit) and SFTP servers.</Description>
-    <Authors>KornSW</Authors>
-    <Copyright>KornSW</Copyright>
   </PropertyGroup>
+
+  <!-- META DATA -->
+
+  <PropertyGroup>
+    <PackageId>KornSW.AFS.FtpConnector</PackageId>
+    <Description>AFS connectors for FTP, FTPS (explicit/implicit) and SFTP servers.</Description>
+    <Product>AFS.FtpConnector</Product>
+    <PackageTags></PackageTags>
+    <Company>(public domain)</Company>
+    <Copyright>KornSW</Copyright>
+    <Authors>KornSW</Authors>
+    <!-- VERSION -->
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0</AssemblyVersion>
+    <FileVersion>2.2.0</FileVersion>
+  </PropertyGroup>
+
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\Shared</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_10_;NET_10</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
+
+  <!-- REFERENCES -->
 
   <ItemGroup>
     <PackageReference Include="FluentFTP" Version="55.1.0" />
@@ -20,14 +57,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\AbstractFileSystem\%28import from GitHub%29\Minimatcher.cs">
-      <Link>%28import from GitHub%29\Minimatcher.cs</Link>
-    </Compile>
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net10.0\AbstractFileSystem.RepositoryContract.net10.0.csproj" />
     <ProjectReference Include="..\AbstractFileSystem.net10.0\AbstractFileSystem.Common.net10.0.csproj" />
+  </ItemGroup>
+
+  <!-- GENERATED FILES -->
+
+  <ItemGroup>
+    <Compile Include="..\AbstractFileSystem.net10.0\%28import from GitHub%29\SmartStandards.Logging.cs" Link="%28import from GitHub%29\SmartStandards.Logging.cs" />
   </ItemGroup>
 
 </Project>

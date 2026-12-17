@@ -1,122 +1,121 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
-    <BaseOutputPath>..\..\dist\bin-net8.0</BaseOutputPath>
-    <AssemblyName>KornSW.AFS.TestApp</AssemblyName>
-    <Title>AuthTest</Title>
-    <ApplicationIcon>appicon.ico</ApplicationIcon>
-    <IsPublishable>False</IsPublishable>
-    <PackageId>KornSW.AFS.TestApp</PackageId>
-    <Authors>KornSW</Authors>
-    <Company>KornSW</Company>
-    <Product>AbstractFileSystem</Product>
-    <Platforms>x64;x86</Platforms>
-  </PropertyGroup>
+	<!-- PROJECT -->
 
-  <ItemGroup>
-    <Compile Remove="BrowserForm.cs" />
-    <Compile Remove="BrowserForm.Designer.cs" />
-  </ItemGroup>
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>net8.0-windows</TargetFramework>
+		<UseWindowsForms>true</UseWindowsForms>
+		<IsPublishable>False</IsPublishable>
+		<Title>AuthTest</Title>
+		<AssemblyName>KornSW.AFS.TestApp</AssemblyName>
+		<Nullable>disable</Nullable>
+		<IsPackable>false</IsPackable>
+		<Platforms>x64;x86</Platforms>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Remove="BrowserForm.resx" />
-  </ItemGroup>
+	<!-- META DATA -->
 
-  <ItemGroup>
-    <Compile Include="..\..\test\AbstractFileSystem.DemoWebService\Startup.cs" Link="Web\Startup.cs" />
-  </ItemGroup>
+	<PropertyGroup>
+		<PackageId>KornSW.AFS.TestApp</PackageId>
+		<Description>KornSW.AFS.TestApp</Description>
+		<Product>AbstractFileSystem</Product>
+		<PackageTags></PackageTags>
+		<Company>KornSW</Company>
+		<Copyright></Copyright>
+		<Authors>KornSW</Authors>
+		<ApplicationIcon>appicon.ico</ApplicationIcon>
+	</PropertyGroup>
+	<!-- BUILD -->
 
-  <ItemGroup>
-    <Content Include="appicon.ico" />
-  </ItemGroup>
+	<PropertyGroup>
+		<OutputPath>..\..\dist\AfsTestApp</OutputPath>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+		<DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_8</DefineConstants>
+		<NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
+	</PropertyGroup>
 
-  <ItemGroup>
+	<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+		<DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+		<Optimize>False</Optimize>
+	</PropertyGroup>
 
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="SmartStandards.Logging" Version="3.4.4" />
-    <PackageReference Include="UJMW.DynamicClient" Version="5.8.1" />
+	<PropertyGroup Condition="'$(Configuration)'=='Release'">
+		<DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+		<Optimize>True</Optimize>
+	</PropertyGroup>
+	<!-- REFERENCES -->
 
-    <!-- THIS APP CONTAINS AN SEAMLESS BROWSER CONTROL WITHIN ITS UI -->
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.0" />
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Microsoft.OpenApi" Version="1.6.23" />
-    <PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.4" />
-    <PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.4" />
-    
-    <PackageReference Include="UJMW.DynamicController" Version="5.8.1" />
-    <PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="6.0.7" />
-    <PackageReference Include="SmartStandards.Logging.AspSupport" Version="3.4.4" />
-    
-  </ItemGroup>
+	<ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\AbstractFileSystem.MvcSupport.net8.0\AbstractFileSystem.MvcSupport.net8.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.net8.0\AbstractFileSystem.Common.net8.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
-    <ProjectReference Include="..\AbstractFileSystem.WinFormsClient.net8.0\AbstractFileSystem.WinFormsClient.net8.0.csproj" />
-  </ItemGroup>
+		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+		<PackageReference Include="SmartStandards.Logging" Version="3.4.4" />
+		<PackageReference Include="UJMW.DynamicClient" Version="5.8.1" />
 
-  <ItemGroup>
-    <Compile Update="Properties\Resources.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Resources.resx</DependentUpon>
-    </Compile>
-    <Compile Update="Properties\Settings.Designer.cs">
-      <DesignTimeSharedInput>True</DesignTimeSharedInput>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Settings.settings</DependentUpon>
-    </Compile>
-  </ItemGroup>
+		<!-- THIS APP CONTAINS AN SEAMLESS BROWSER CONTROL WITHIN ITS UI -->
+		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.0" />
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+		<PackageReference Include="Microsoft.OpenApi" Version="1.6.23" />
+		<PackageReference Include="Swashbuckle.AspNetCore" Version="8.1.4" />
+		<PackageReference Include="Swashbuckle.AspNetCore.Annotations" Version="8.1.4" />
 
-  <ItemGroup>
-    <EmbeddedResource Update="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-    </EmbeddedResource>
-  </ItemGroup>
+		<PackageReference Include="UJMW.DynamicController" Version="5.8.1" />
+		<PackageReference Include="SmartStandards.AuthTokenHandling.MvcSupport" Version="6.0.7" />
+		<PackageReference Include="SmartStandards.Logging.AspSupport" Version="3.4.4" />
 
-  <ItemGroup>
-    <None Update="Properties\Settings.settings">
-      <Generator>SettingsSingleFileGenerator</Generator>
-      <LastGenOutput>Settings.Designer.cs</LastGenOutput>
-    </None>
-  </ItemGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
-    <Optimize>False</Optimize>
-  </PropertyGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x86'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
-    <Optimize>False</Optimize>
-  </PropertyGroup>
+	</ItemGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
-    <Optimize>True</Optimize>
-  </PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\AbstractFileSystem.MvcSupport.net8.0\AbstractFileSystem.MvcSupport.net8.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.net8.0\AbstractFileSystem.Common.net8.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
+		<ProjectReference Include="..\AbstractFileSystem.WinFormsClient.net8.0\AbstractFileSystem.WinFormsClient.net8.0.csproj" />
+	</ItemGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x86'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
-    <Optimize>True</Optimize>
-  </PropertyGroup>
-  
+	<!-- INCLUDEs and FILEs -->
+
+	<ItemGroup>
+		<Compile Remove="BrowserForm.cs" />
+		<Compile Remove="BrowserForm.Designer.cs" />
+		<EmbeddedResource Remove="BrowserForm.resx" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\..\test\AbstractFileSystem.DemoWebService\Startup.cs" Link="Web\Startup.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="appicon.ico" />
+	</ItemGroup>
+
+	<!-- GENERATED FILES -->
+
+	<ItemGroup>
+		<Compile Update="Properties\Resources.Designer.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Resources.resx</DependentUpon>
+		</Compile>
+		<Compile Update="Properties\Settings.Designer.cs">
+			<DesignTimeSharedInput>True</DesignTimeSharedInput>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Settings.settings</DependentUpon>
+		</Compile>
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Update="Properties\Resources.resx">
+			<Generator>ResXFileCodeGenerator</Generator>
+			<LastGenOutput>Resources.Designer.cs</LastGenOutput>
+		</EmbeddedResource>
+		<None Update="Properties\Settings.settings">
+			<Generator>SettingsSingleFileGenerator</Generator>
+			<LastGenOutput>Settings.Designer.cs</LastGenOutput>
+		</None>
+	</ItemGroup>
+
 </Project>

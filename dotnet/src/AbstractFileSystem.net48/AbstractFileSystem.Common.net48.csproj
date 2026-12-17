@@ -18,21 +18,21 @@
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;DEBUG;NET46</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.Common.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.Common.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
-    <OutputPath>..\..\dist\bin-net48\</OutputPath>
+    <OutputPath>..\..\dist\Shared\net48\</OutputPath>
     <DefineConstants>TRACE;NET46</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
-    <DocumentationFile>..\..\dist\bin-net48\KornSW.AFS.Common.xml</DocumentationFile>
+    <DocumentationFile>..\..\dist\Shared\net48\KornSW.AFS.Common.xml</DocumentationFile>
     <NoWarn>1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
@@ -141,6 +141,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="..\AbstractFileSystem.net10.0\%28import from GitHub%29\SmartStandards.Logging.cs">
+      <Link>%28import from GitHub%29\SmartStandards.Logging.cs</Link>
+    </Compile>
   </ItemGroup>
   <ItemGroup>
     <None Include="app.config" />

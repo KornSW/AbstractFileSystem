@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
 
-namespace System.IO.Abstraction.Ftp {
+namespace System.IO.Abstraction {
 
   /// <summary>
   /// Limits and reuses the sessions to one remote server (max. 'MaxConnections' parallel sessions,

@@ -74,6 +74,27 @@ and their setting names.
 
 Use case: mounting a database-backed `DbStore` repository or the OneDrive connector next to local folders.
 
+### Remote connections (FTP/FTPS, SFTP, Git)
+
+If `AfsExplorerOptions.RemoteConnectionManager` is set, the provider types `ftp`, `sftp` and `git` are registered. The
+connections (incl. their secrets, stored protected via `IAfsSecretProtector`) are managed server-side in the provider setup
+of the mounts dialog (tabs 'FTP / SFTP connections' and 'Git connections') - a mount only references a connection
+(`ConnectionId`) and an optional `RootPath`.
+
+Git connections (`AfsGitConnector`) work with every Git server offering HTTPS access (GitHub, Azure DevOps, GitLab, Gitea,
+...) via the Git smart HTTP protocol - without a local clone and without platform specific APIs:
+
+| Setting | Meaning |
+|---------|---------|
+| Repository URL | the HTTPS URL used for `git clone` (no credentials; HTTP only with `Allow HTTP URLs`) |
+| Branch | empty = default branch of the repository |
+| Authentication | `Token` (HTTP Basic with a personal access token as password - GitHub and Azure DevOps PATs), `Bearer` (e.g. Microsoft Entra access token), `Anonymous` |
+| Read-only | no commits; otherwise every change is committed and pushed immediately |
+| Commit author | name / e-mail of the generated commits |
+
+The connector instance per connection and root path is shared (it caches the branch snapshot); changing or deleting a
+connection disposes it and invalidates the mount trees.
+
 ### Profiles
 
 `AfsExplorerOptions.ProfileContextFactory` resolves the profile per request (registered scoped). The WebService uses the

@@ -30,7 +30,7 @@ namespace System.IO.Abstraction.Explorer {
 		private AfsBackendAdministrationSettings _BackendAdministration = new AfsBackendAdministrationSettings();
 
 		/// <summary>
-		/// Enables the FTP/FTPS and SFTP integration (provider types 'ftp' and 'sftp' + connection management), if set.
+		/// Enables the FTP/FTPS, SFTP and Git integration (provider types 'ftp', 'sftp' and 'git' + connection management), if set.
 		/// </summary>
 		public AfsRemoteConnectionManager RemoteConnectionManager {
 			get {
@@ -231,7 +231,10 @@ namespace System.IO.Abstraction.Explorer {
 				options.ProviderFactories.Add(new AfsOneDriveRepositoryProviderFactory(options.OneDriveConnectionManager));
 			}
 			if (options.RemoteConnectionManager != null) {
-				foreach (string protocol in new string[] { AfsRemoteConnectionManager.ProtocolFtp, AfsRemoteConnectionManager.ProtocolSftp }) {
+				string[] remoteProtocols = new string[] {
+					AfsRemoteConnectionManager.ProtocolFtp, AfsRemoteConnectionManager.ProtocolSftp, AfsRemoteConnectionManager.ProtocolGit
+				};
+				foreach (string protocol in remoteProtocols) {
 
 					bool hasRemoteFactory = options.ProviderFactories.Any(
 						(IAfsRepositoryProviderFactory f) => f.Descriptor.ProviderType == protocol
@@ -289,6 +292,11 @@ namespace System.IO.Abstraction.Explorer {
 				// after a login/sign-out the cached repositories must be recreated
 				if (options.OneDriveConnectionManager != null) {
 					options.OneDriveConnectionManager.ConnectionChanged += (string connectionId) => sessionManager.InvalidateAllMountTrees();
+				}
+
+				// a changed/deleted FTP/SFTP/Git connection disposes its pool / connectors - the mounts must be recreated
+				if (options.RemoteConnectionManager != null) {
+					options.RemoteConnectionManager.ConnectionChanged += (string connectionId) => sessionManager.InvalidateAllMountTrees();
 				}
 
 				return sessionManager;

@@ -1786,7 +1786,8 @@
           if (result.name) {
             var localOneDriveTab = addTab('OneDrive connections');
             var localRemoteTab = addTab('FTP / SFTP connections');
-            renderProviderSetup(localOneDriveTab.page, localRemoteTab.page, localAdmin, statusLine, cleanups, function () {
+            var localGitTab = addTab('Git connections');
+            renderProviderSetup(localOneDriveTab.page, localRemoteTab.page, localGitTab.page, localAdmin, statusLine, cleanups, function () {
               api.providerTypes().then(localMountEditor.setProviderTypes).catch(function () { });
             });
           }
@@ -1813,9 +1814,11 @@
           var remoteMounts = renderProfileMounts(tab.page, remoteAdmin, statusLine);
           var remoteOneDriveTab = addTab('OneDrive connections (@' + result.name + ')');
           var remoteRemoteTab = addTab('FTP / SFTP connections (@' + result.name + ')');
+          var remoteGitTab = addTab('Git connections (@' + result.name + ')');
           remoteOneDriveTab.button.title = tab.button.title;
           remoteRemoteTab.button.title = tab.button.title;
-          renderProviderSetup(remoteOneDriveTab.page, remoteRemoteTab.page, remoteAdmin, statusLine, cleanups, remoteMounts.reloadProviderTypes);
+          remoteGitTab.button.title = tab.button.title;
+          renderProviderSetup(remoteOneDriveTab.page, remoteRemoteTab.page, remoteGitTab.page, remoteAdmin, statusLine, cleanups, remoteMounts.reloadProviderTypes);
         });
       });
     }).catch(function (err) { statusLine.textContent = 'Error: ' + err.message; });
@@ -1907,7 +1910,7 @@
   var oneDriveHowToUrl = 'https://github.com/KornSW/AbstractFileSystem/blob/master/doc/onedrive-setup-walkthrough.md#part-1-entra-id-app-registration-every-click';
   var oneDriveDefaultScopes = 'Files.ReadWrite.All User.Read offline_access';
 
-  function renderProviderSetup(host, remoteConnectionHost, admin, statusLine, cleanups, onConnectionsChanged) {
+  function renderProviderSetup(host, remoteConnectionHost, gitConnectionHost, admin, statusLine, cleanups, onConnectionsChanged) {
     function connectionsChanged() {
       refresh();
       if (onConnectionsChanged) { onConnectionsChanged(); }
@@ -2083,19 +2086,29 @@
 
     addButton.onclick = function () { editConnection(null); };
     refresh();
-    renderRemoteConnectionSetup(remoteConnectionHost, admin, statusLine, onConnectionsChanged);
+    renderRemoteConnectionSetup(remoteConnectionHost, admin, statusLine, onConnectionsChanged, 'ftp');
+    renderRemoteConnectionSetup(gitConnectionHost, admin, statusLine, onConnectionsChanged, 'git');
   }
 
-  // provider setup: FTP/FTPS and SFTP connections (optional - older backends without these methods hide the section)
-  function renderRemoteConnectionSetup(host, admin, statusLine, onConnectionsChanged) {
+  // provider setup: FTP/FTPS + SFTP connections (kind 'ftp') or Git connections (kind 'git'), both stored as remote connections
+  // (optional - older backends without these methods hide the section)
+  function renderRemoteConnectionSetup(host, admin, statusLine, onConnectionsChanged, kind) {
+    var isGitKind = (kind === 'git');
+    var kindTitle = isGitKind ? 'Git connections' : 'FTP / FTPS / SFTP connections';
     var section = el('div', 'admin-section');
-    section.appendChild(el('h4', null, 'FTP / FTPS / SFTP connections'));
+    section.appendChild(el('h4', null, kindTitle));
     var table = el('table', 'mounts');
     section.appendChild(table);
     var addFtp = el('button', null, '+ Add FTP/FTPS connection');
     var addSftp = el('button', null, '+ Add SFTP connection');
-    section.appendChild(addFtp);
-    section.appendChild(addSftp);
+    var addGit = el('button', null, '+ Add Git connection');
+    addGit.title = 'Any Git server with HTTPS access (GitHub, Azure DevOps, GitLab, Gitea, ...) - no local clone';
+    if (isGitKind) {
+      section.appendChild(addGit);
+    } else {
+      section.appendChild(addFtp);
+      section.appendChild(addSftp);
+    }
     var errorLine = el('div', 'error-list');
     section.appendChild(errorLine);
     host.appendChild(section);
@@ -2107,16 +2120,29 @@
 
     function refresh() {
       admin('GetRemoteConnections', {}).then(function (connections) {
-        table.innerHTML = '<tr><th>Connection</th><th>Protocol</th><th>Server</th><th>User</th><th></th></tr>';
-        (connections || []).forEach(function (c) {
+        if (isGitKind) {
+          table.innerHTML = '<tr><th>Connection</th><th>Access</th><th>Repository</th><th>Authentication</th><th></th></tr>';
+        } else {
+          table.innerHTML = '<tr><th>Connection</th><th>Protocol</th><th>Server</th><th>User</th><th></th></tr>';
+        }
+        (connections || []).filter(function (c) {
+          return (c.protocol === 'git') === isGitKind;
+        }).forEach(function (c) {
           var tr = document.createElement('tr');
           var nameCell = el('td', null, c.displayName || c.connectionId);
           nameCell.title = 'Id: ' + c.connectionId;
           tr.appendChild(nameCell);
           var protocolText = c.protocol === 'sftp' ? 'SFTP' : (c.encryption === 'None' ? 'FTP (unencrypted)' : 'FTPS (' + c.encryption + ')');
+          var serverText = c.host + (c.port ? ':' + c.port : '');
+          var userText = c.userName || '(anonymous)';
+          if (c.protocol === 'git') {
+            protocolText = c.readOnly ? 'read-only' : 'read/write';
+            serverText = c.repositoryUrl + (c.branch ? ' @ ' + c.branch : '');
+            userText = c.authentication === 'Anonymous' ? '(anonymous)' : (c.authentication === 'Bearer' ? '(bearer token)' : (c.userName || '(token)'));
+          }
           tr.appendChild(el('td', null, protocolText));
-          tr.appendChild(el('td', null, c.host + (c.port ? ':' + c.port : '')));
-          tr.appendChild(el('td', null, c.userName || '(anonymous)'));
+          tr.appendChild(el('td', null, serverText));
+          tr.appendChild(el('td', null, userText));
           var actions = el('td', 'admin-actions');
           var edit = el('button', null, 'Edit');
           edit.onclick = function () { editConnection(c); };
@@ -2146,9 +2172,9 @@
           table.appendChild(tr);
         });
       }).catch(function () {
-        // the backend does not offer FTP/SFTP connections (convention: optional feature)
+        // the backend does not offer FTP/SFTP/Git connections (convention: optional feature)
         section.remove();
-        host.appendChild(el('div', 'admin-hint', 'FTP / SFTP connections are not available on this backend.'));
+        host.appendChild(el('div', 'admin-hint', kindTitle + ' are not available on this backend.'));
       });
     }
 
@@ -2173,6 +2199,10 @@
     var activeForm = null;
 
     function editConnection(existing, protocol) {
+      if ((existing && existing.protocol === 'git') || protocol === 'git') {
+        editGitConnection(existing);
+        return;
+      }
       if (activeForm) { activeForm.remove(); }
       var c = existing || {
         connectionId: '', displayName: '', protocol: protocol, host: '', port: 0, userName: '',
@@ -2304,8 +2334,84 @@
       nameInput.focus();
     }
 
+    // Git: plain Git smart HTTP (no platform specific API) - an access token (PAT) as password works with every Git server
+    function editGitConnection(existing) {
+      if (activeForm) { activeForm.remove(); }
+      var c = existing || {
+        connectionId: '', displayName: '', protocol: 'git', repositoryUrl: '', branch: '', userName: '',
+        authentication: 'Token', readOnly: false, commitAuthorName: '', commitAuthorEmail: '',
+        allowUnencrypted: false, timeoutSeconds: 100, maxConnections: 4
+      };
+      var form = el('div', 'admin-form');
+      activeForm = form;
+      form.appendChild(el('div', 'admin-hint',
+        'Git repository (any Git server with HTTPS access, e.g. GitHub, Azure DevOps, GitLab, Gitea - no local clone). ' +
+        'Every change is committed and pushed immediately.'));
+      var grid = el('div', 'mount-settings');
+      form.appendChild(grid);
+
+      var nameInput = labeledInput(grid, 'Display name', c.displayName, 'e.g. Documentation repository');
+      var urlInput = labeledInput(grid, 'Repository URL', c.repositoryUrl, 'https://host/org/repo.git (the URL used for \'git clone\')');
+      var branchInput = labeledInput(grid, 'Branch', c.branch, 'empty = default branch');
+      var authenticationSelect = selectInput(grid, 'Authentication', ['Token', 'Bearer', 'Anonymous'], c.authentication);
+      var userInput = labeledInput(grid, 'User name', c.userName, 'optional (most servers ignore it for tokens)');
+      var passwordInput = labeledInput(grid, 'Access token / password', '', existing && existing.hasPassword ? '(unchanged)' : 'e.g. a personal access token', 'password');
+      var readOnlyBox = checkboxInput(grid, 'Read-only (no commits)', c.readOnly);
+
+      function updateAuthenticationFields() {
+        var isAnonymous = (authenticationSelect.value === 'Anonymous');
+        var isBearer = (authenticationSelect.value === 'Bearer');
+        userInput.disabled = isAnonymous || isBearer;
+        passwordInput.disabled = isAnonymous;
+      }
+      authenticationSelect.onchange = updateAuthenticationFields;
+      updateAuthenticationFields();
+
+      var advanced = el('details', 'admin-advanced');
+      advanced.appendChild(el('summary', null, 'Advanced settings'));
+      var advancedGrid = el('div', 'mount-settings');
+      advanced.appendChild(advancedGrid);
+      form.appendChild(advanced);
+
+      var authorNameInput = labeledInput(advancedGrid, 'Commit author name', c.commitAuthorName, 'AFS GitConnector');
+      var authorEmailInput = labeledInput(advancedGrid, 'Commit author e-mail', c.commitAuthorEmail, 'afs-gitconnector@localhost');
+      var clearPasswordBox = checkboxInput(advancedGrid, 'Remove stored token', false);
+      var allowUnencryptedBox = checkboxInput(advancedGrid, 'Allow HTTP URLs (insecure!)', c.allowUnencrypted);
+      var timeoutInput = labeledInput(advancedGrid, 'Timeout (seconds)', String(c.timeoutSeconds || 100), '100');
+      var maxConnectionsInput = labeledInput(advancedGrid, 'Max. parallel operations', String(c.maxConnections || 4), '4');
+
+      var formError = el('div', 'error-list');
+      form.appendChild(formError);
+      var saveButton = el('button', 'primary', 'Save connection');
+      var cancelButton = el('button', null, 'Cancel');
+      form.appendChild(saveButton);
+      form.appendChild(cancelButton);
+      cancelButton.onclick = function () { form.remove(); };
+
+      saveButton.onclick = function () {
+        formError.textContent = '';
+        var connection = {
+          connectionId: c.connectionId, displayName: nameInput.value, protocol: 'git',
+          repositoryUrl: urlInput.value, branch: branchInput.value, authentication: authenticationSelect.value,
+          userName: userInput.value, password: passwordInput.value, clearPassword: clearPasswordBox.checked,
+          readOnly: readOnlyBox.checked, commitAuthorName: authorNameInput.value, commitAuthorEmail: authorEmailInput.value,
+          allowUnencrypted: allowUnencryptedBox.checked,
+          timeoutSeconds: parseInt(timeoutInput.value, 10) || 100, maxConnections: parseInt(maxConnectionsInput.value, 10) || 4
+        };
+        admin('SaveRemoteConnection', { connection: connection }).then(function (error) {
+          if (error) { formError.textContent = error; return; }
+          form.remove();
+          connectionsChanged();
+        }).catch(function (err) { formError.textContent = err.message; });
+      };
+
+      section.insertBefore(form, errorLine);
+      nameInput.focus();
+    }
+
     addFtp.onclick = function () { editConnection(null, 'ftp'); };
     addSftp.onclick = function () { editConnection(null, 'sftp'); };
+    addGit.onclick = function () { editConnection(null, 'git'); };
     refresh();
   }
 

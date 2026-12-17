@@ -1,100 +1,98 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- PROJECT -->
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <AssemblyName>KornSW.AFS.DbStore</AssemblyName>
     <RootNamespace>System</RootNamespace>
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
-  
+
+  <!-- META DATA -->
+
   <PropertyGroup>
-    <PackageId>AbstractFileSystem.DbStore</PackageId>
-    <Description>AbstractFileSystem.MvcSupport</Description>
+    <PackageId>KornSW.AFS.DbStore</PackageId>
+    <Description>KornSW.AFS.DbStore</Description>
     <Product>AbstractFileSystem.DbStore</Product>
+    <PackageTags></PackageTags>
     <Company>(public domain)</Company>
     <Copyright>SmartStandards</Copyright>
+    <Authors>SmartStandards</Authors>
+    <!-- VERSION -->
     <Version>2.2.0</Version>
     <AssemblyVersion>2.2.0</AssemblyVersion>
-    <Authors>SmartStandards</Authors>
     <FileVersion>2.2.0</FileVersion>
-    <PackageTags></PackageTags>
-  </PropertyGroup>
-  
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.DbStore.xml</DocumentationFile>
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;DEBUG;NET5</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <OutputPath>..\..\dist\bin-net8.0\</OutputPath>
-    <DocumentationFile>..\..\dist\bin-net8.0\KornSW.AFS.DbStore.xml</DocumentationFile>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <NoWarn>1701;1702;1591</NoWarn>
-    <DefineConstants>TRACE;NET5</DefineConstants>
+  <!-- BUILD -->
+
+  <PropertyGroup>
+    <OutputPath>..\..\dist\Shared</OutputPath>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <DefineConstants>$(DefineConstants);NET_CORE;NET_8_;NET_8</DefineConstants>
+    <NoWarn>$(NoWarn);1701;1702;1591</NoWarn>
   </PropertyGroup>
 
-  <Import Project="..\AbstractFileSystem.DbStore\AbstractFileSystem.DbStore.projitems" Label="Shared" />
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <DefineConstants>$(DefineConstants);TRACE;DEBUG</DefineConstants>
+    <Optimize>False</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <Optimize>True</Optimize>
+  </PropertyGroup>
+
+  <!-- REFERENCES -->
 
   <ItemGroup>
-    <Compile Remove="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Context.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\AbstractFileSystem.DbStore\Persistence.EF\Context.Generated.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>Context.tt</DependentUpon>
-    </Compile>
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="FUSE-fx.EntityAnnotations" Version="4.3.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="6.0.26" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="6.0.26">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Proxies" Version="6.0.26" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="6.0.26" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="6.0.26">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+		<PackageReference Include="FUSE-fx.EntityAnnotations" Version="4.3.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="6.0.26" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="6.0.26">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Proxies" Version="6.0.26" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="6.0.26" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="6.0.26">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AbstractFileSystem.RepositoryContract.net8.0\AbstractFileSystem.RepositoryContract.net8.0.csproj" />
   </ItemGroup>
 
+  <!-- INCLUDEs and FILEs -->
+
   <ItemGroup>
     <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Update="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Context.tt">
-      <LastGenOutput>Context.Generated.cs</LastGenOutput>
-    </Compile>
-  </ItemGroup>
+  <!-- GENERATED FILES -->
 
   <ItemGroup>
-    <Content Update="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Context.tt">
-      <LastGenOutput>Context.Generated.cs</LastGenOutput>
-    </Content>
-    <Content Update="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Entities.tt">
-      <LastGenOutput>Entities.Generated.cs</LastGenOutput>
-    </Content>
+		<Compile Update="..\AbstractFileSystem.DbStore\Persistence.EF\Context.Generated.cs">
+			<DesignTime>True</DesignTime>
+			<AutoGen>True</AutoGen>
+			<DependentUpon>Context.tt</DependentUpon>
+		</Compile>
+		<Content Update="..\AbstractFileSystem.DbStore\Persistence.EF\Context.tt">
+			<LastGenOutput>Context.Generated.cs</LastGenOutput>
+		</Content>
+		<Content Update="..\AbstractFileSystem.DbStore\Persistence.EF\Entities.tt">
+			<LastGenOutput>Entities.Generated.cs</LastGenOutput>
+		</Content>
   </ItemGroup>
 
-  <ItemGroup>
-    <None Update="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Context.tt">
-      <LastGenOutput>Context.Generated.cs</LastGenOutput>
-    </None>
-    <None Update="C:\TKP\%28git%29\AbstractFileSystem\dotnet\src\AbstractFileSystem.DbStore\Persistence.EF\Entities.tt">
-      <LastGenOutput>Entities.Generated.cs</LastGenOutput>
-    </None>
-  </ItemGroup>
+  <!-- SHARED PROJECTS -->
+
+  <Import Project="..\AbstractFileSystem.DbStore\AbstractFileSystem.DbStore.projitems" Label="Shared" />
 
 </Project>
