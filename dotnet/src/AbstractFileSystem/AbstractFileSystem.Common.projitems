@@ -20,6 +20,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)AfsExtensions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsAggregationPipe.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsEncryptionPipe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsCacheDiskEntry.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsCacheDiskStore.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsCacheMetadataEntry.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Pipes\AfsCachingPipe.cs" />
   </ItemGroup>
   <ItemGroup>

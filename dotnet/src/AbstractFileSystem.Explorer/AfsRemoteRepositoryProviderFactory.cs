@@ -60,6 +60,8 @@ namespace System.IO.Abstraction.Explorer {
         );
 
         string rootPathDescription = "Optional directory on the server";
+        AfsProviderFolderIcon rootFolderIcon = AfsBuiltInFolderIcons.NetworkDriveRoot;
+        AfsProviderFolderIcon subFolderIcon = null;
 
         if (_Protocol == AfsRemoteConnectionManager.ProtocolSftp) {
           displayName = "SFTP server (SSH)";
@@ -76,12 +78,16 @@ namespace System.IO.Abstraction.Explorer {
             "server-side Git connection (see 'Provider setup'). RootPath: optional directory within the repository."
           );
           rootPathDescription = "Optional directory within the repository";
+          rootFolderIcon = AfsBuiltInFolderIcons.GitOverlay;
+          subFolderIcon = AfsBuiltInFolderIcons.GitOverlay;
         }
 
         return new AfsProviderTypeDescriptor {
           ProviderType = _Protocol,
           DisplayName = displayName,
           Description = description,
+          RootFolderIcon = rootFolderIcon,
+          SubFolderIcon = subFolderIcon,
           SettingNames = new string[] { ConnectionIdSetting, RootPathSetting },
           Settings = new AfsProviderSettingDescriptor[] {
             new AfsProviderSettingDescriptor {

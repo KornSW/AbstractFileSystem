@@ -84,6 +84,45 @@ namespace System.IO.Abstraction.Explorer {
     }
 
     [TestMethod]
+    public void ListDirectory_DirectoriesOfMounts_CarryTheProviderType() {
+
+      AfsExplorerEntry[] rootEntries = _Service.ListDirectory("/");
+      Assert.AreEqual(string.Empty, rootEntries.Single((AfsExplorerEntry e) => e.Name == "Data").ProviderType);
+      Assert.AreEqual(AfsLocalRepositoryProviderFactory.ProviderTypeName, rootEntries.Single((AfsExplorerEntry e) => e.Name == "ReadOnly").ProviderType);
+
+      AfsExplorerEntry[] quickEntries = _Service.ListDirectoryQuick("/Data");
+      Assert.IsTrue(quickEntries.All((AfsExplorerEntry e) => e.ProviderType == AfsLocalRepositoryProviderFactory.ProviderTypeName));
+
+      AfsExplorerEntry subDirectory = _Service.ListDirectory("/Data/A").Single((AfsExplorerEntry e) => e.Name == "Sub");
+      Assert.IsFalse(subDirectory.IsMountPoint);
+      Assert.AreEqual(AfsLocalRepositoryProviderFactory.ProviderTypeName, subDirectory.ProviderType);
+
+      AfsExplorerEntry[] details = _Service.LoadEntryDetails(new string[0], new string[] { "/Data/A", "/Data/A/Sub" });
+      Assert.AreEqual(2, details.Length);
+      Assert.IsTrue(details.All((AfsExplorerEntry e) => e.ProviderType == AfsLocalRepositoryProviderFactory.ProviderTypeName));
+
+    }
+
+    [TestMethod]
+    public void BuiltInFolderIcons_AreSvgDataUrls() {
+
+      AfsProviderFolderIcon[] icons = new AfsProviderFolderIcon[] {
+        AfsBuiltInFolderIcons.OneDriveRoot, AfsBuiltInFolderIcons.NetworkDriveRoot, AfsBuiltInFolderIcons.GitOverlay
+      };
+
+      foreach (AfsProviderFolderIcon icon in icons) {
+        Assert.IsTrue(icon.ImageUrl.StartsWith("data:image/svg+xml;base64,"));
+        string svg = Text.Encoding.UTF8.GetString(Convert.FromBase64String(icon.ImageUrl.Substring(icon.ImageUrl.IndexOf(',') + 1)));
+        Xml.Linq.XDocument.Parse(svg);
+      }
+
+      Assert.IsFalse(AfsBuiltInFolderIcons.OneDriveRoot.IsOverlay);
+      Assert.IsFalse(AfsBuiltInFolderIcons.NetworkDriveRoot.IsOverlay);
+      Assert.IsTrue(AfsBuiltInFolderIcons.GitOverlay.IsOverlay);
+
+    }
+
+    [TestMethod]
     public void ListDirectory_Mount_ShowsDirectoriesFirstThenFiles() {
 
       AfsExplorerEntry[] entries = _Service.ListDirectory("/Data/A");

@@ -18,6 +18,12 @@ This files contains a version history including all changes relevant for semanti
 
 * **new Feature**: AFS-Explorer supports Git repositories as mount provider type `git` (server-side Git connections in the provider setup: repository URL, branch, authentication `Token`/`Bearer`/`Anonymous`, read-only, commit author; tokens are stored protected, HTTP URLs only with explicit opt-in); changed FTP/SFTP/Git connections now invalidate the cached mount trees
 
+* **new Feature**: `AfsCachingPipe` implemented (was a pass-through stub): metadata cache in memory (TTL, default 30 s), contents and thumbnails on disk (LRU size limit, validated via `FileSizeBytes` + `TimeOfLastWrite`, sources without time stamp like Git additionally expire after 5 min), invalidation on every write through the pipe; `BuildIdentityRelatedCacheDir` is now public and SHA256 based (no sub directories caused by Base64 '/')
+
+* **new Feature**: AFS-Explorer mounts can enable caching per mount (`AfsMountPointDefinition.EnableCaching`, checkbox 'Cache' in the mount editor, settings via `AfsExplorerOptions.MountCache`) - without the checkbox a mount stays a pure real-time access
+
+* **new Feature**: provider types can deliver own folder icons for the mount root and the sub folders (`AfsProviderTypeDescriptor.RootFolderIcon` / `SubFolderIcon`, `AfsProviderFolderIcon` with `ImageUrl` + `IsOverlay`, `AfsExplorerEntry.ProviderType`); built-in: OneDrive cloud, network drive with globe for FTP/SFTP, 'git' overlay for Git (root and sub folders)
+
 * **build**: all `.nuspec` files contain the KVU pre-processor configuration (`versioningTwins` + `dependencySync` with SEM-SAFE constraints from the net8.0/net10.0 source projects)
 
 * **refactoring**: `AfsRemoteRepositoryBase`, `AfsRemoteSessionPool` and `IAfsRemoteFileSession` moved from the FTP connector into `AbstractFileSystem.Common` (namespace `System.IO.Abstraction`)

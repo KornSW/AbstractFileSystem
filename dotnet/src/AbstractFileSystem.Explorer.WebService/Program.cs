@@ -156,6 +156,7 @@ namespace System.IO.Abstraction.Explorer.WebService {
         clone.MountPath = mountPoint.MountPath;
         clone.ProviderType = mountPoint.ProviderType;
         clone.IsReadOnly = mountPoint.IsReadOnly;
+        clone.EnableCaching = mountPoint.EnableCaching;
         clone.Settings = new Dictionary<string, string>();
 
         if (mountPoint.Settings != null) {

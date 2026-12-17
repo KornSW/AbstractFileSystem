@@ -74,6 +74,20 @@ and their setting names.
 
 Use case: mounting a database-backed `DbStore` repository or the OneDrive connector next to local folders.
 
+#### Provider specific folder icons
+
+The descriptor can deliver an own icon for the root folder of its mounts (`RootFolderIcon`) and for the sub folders
+within them (`SubFolderIcon`). An `AfsProviderFolderIcon` consists of an `ImageUrl` (preferably a self-contained data
+URL, see `AfsBuiltInFolderIcons.CreateFromSvg`) and `IsOverlay`: overlays are drawn small onto the original folder
+symbol (bottom right), otherwise the image replaces the folder symbol completely (also a native icon of the host). The
+UI maps the directories via `AfsExplorerEntry.ProviderType`.
+
+| Provider type | Root folder | Sub folders |
+|---------------|-------------|-------------|
+| `onedrive` | OneDrive cloud (replaces) | generic |
+| `ftp`, `sftp` | network drive with globe (replaces) | generic |
+| `git` | 'git' lettering (overlay) | 'git' lettering (overlay) |
+
 ### Remote connections (FTP/FTPS, SFTP, Git)
 
 If `AfsExplorerOptions.RemoteConnectionManager` is set, the provider types `ftp`, `sftp` and `git` are registered. The
@@ -94,6 +108,24 @@ Git connections (`AfsGitConnector`) work with every Git server offering HTTPS ac
 
 The connector instance per connection and root path is shared (it caches the branch snapshot); changing or deleting a
 connection disposes it and invalidates the mount trees.
+
+### Caching of mounts
+
+Every mount is accessed in **real time** by default - the connectors themselves do not cache implicitly. The checkbox
+'Cache' in the mount editor (`AfsMountPointDefinition.EnableCaching`) explicitly wraps the mounted repository into an
+`AfsCachingPipe` (core pipe layer, `AbstractFileSystem.Common`):
+
+| Aspect | Behavior |
+|--------|----------|
+| Metadata | listings, searches, attributes, capabilities and value ranges are cached in memory for `MetadataTimeToLive` (default 30 s) |
+| Contents / thumbnails | cached on disk; valid as long as the stamp `FileSizeBytes` + `TimeOfLastWrite` of the source file is unchanged |
+| Sources without `TimeOfLastWrite` (e.g. Git) | contents additionally expire after `UnstampedContentTimeToLive` (default 5 min) |
+| Writes through the explorer | invalidate the metadata and the cached contents of the affected files immediately |
+| Changes made directly at the source | become visible after the metadata TTL (contents: as soon as the stamp changes / the TTL expired) |
+| Size limit | `MaxSizeBytesPerMount` (default 512 MB, LRU eviction); larger files are always read in real time |
+| Directory | `MountCache.CacheDirectory`, default `%LOCALAPPDATA%\AFS-Cache\<HostKind>\<hash of the origin identity>` |
+
+The settings are configured via `AfsExplorerOptions.MountCache` in `AddAfsExplorer`.
 
 ### Profiles
 
@@ -126,7 +158,7 @@ operation (open, verbs, clipboard, drag-out).
 
 | Artifact | Project | Purpose |
 |----------|---------|---------|
-| `AfsMountPointDefinition` | Explorer.Contract | `MountPath`, `ProviderType`, `IsReadOnly`, `Settings` |
+| `AfsMountPointDefinition` | Explorer.Contract | `MountPath`, `ProviderType`, `IsReadOnly`, `EnableCaching`, `Settings` |
 | `IAfsRepositoryProviderFactory` | Explorer.Contract | creates repositories for a provider type |
 | `IAfsMountTreeStore` / `IAfsProfileContext` | Explorer.Contract | persistence and profile resolution |
 | `IAfsExplorerService` | Explorer.Contract | UJMW service consumed by the UI |

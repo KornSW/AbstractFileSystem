@@ -11,6 +11,8 @@ namespace System.IO.Abstraction.Explorer {
     private string _Description = string.Empty;
     private string[] _SettingNames = new string[0];
     private AfsProviderSettingDescriptor[] _Settings = new AfsProviderSettingDescriptor[0];
+    private AfsProviderFolderIcon _RootFolderIcon = null;
+    private AfsProviderFolderIcon _SubFolderIcon = null;
 
     public string ProviderType {
       get {
@@ -60,6 +62,30 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _Settings = value;
+      }
+    }
+
+    /// <summary>
+    /// Optional icon for the root folder of a mount of this provider type (null = generic symbol).
+    /// </summary>
+    public AfsProviderFolderIcon RootFolderIcon {
+      get {
+        return _RootFolderIcon;
+      }
+      set {
+        _RootFolderIcon = value;
+      }
+    }
+
+    /// <summary>
+    /// Optional icon for the sub folders within a mount of this provider type (null = generic symbol).
+    /// </summary>
+    public AfsProviderFolderIcon SubFolderIcon {
+      get {
+        return _SubFolderIcon;
+      }
+      set {
+        _SubFolderIcon = value;
       }
     }
 

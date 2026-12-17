@@ -54,6 +54,7 @@ namespace System.IO.Abstraction.Explorer {
             "DriveSelector: 'me/drive' (default), 'users/{upn}/drive', 'drives/{id}' or 'sites/{id}/drive'. " +
             "RootPath: optional folder within the drive."
           ),
+          RootFolderIcon = AfsBuiltInFolderIcons.OneDriveRoot,
           SettingNames = new string[] { ConnectionIdSetting, DriveSelectorSetting, RootPathSetting },
           Settings = new AfsProviderSettingDescriptor[] {
             new AfsProviderSettingDescriptor {

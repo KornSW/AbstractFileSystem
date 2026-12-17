@@ -831,6 +831,7 @@ namespace System.IO.Abstraction.Explorer.Sftp {
       clone.IsMountPoint = source.IsMountPoint;
       clone.IsReadOnly = source.IsReadOnly;
       clone.TimeOfLastWrite = source.TimeOfLastWrite;
+      clone.ProviderType = source.ProviderType;
 
       return clone;
     }

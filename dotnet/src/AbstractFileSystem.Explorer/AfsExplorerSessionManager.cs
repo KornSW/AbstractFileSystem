@@ -12,8 +12,12 @@ namespace System.IO.Abstraction.Explorer {
     private IAfsProfileContext _ProfileContext;
     private AfsRepositoryProviderRegistry _Registry;
     private Func<string, AfsMountPointDefinition[]> _DefaultMountPointsFactory;
+    private AfsMountCacheSettings _MountCache = new AfsMountCacheSettings();
     private object _SyncRoot = new object();
     private Dictionary<string, AfsAggregationPipe> _RepositoriesPerProfile = new Dictionary<string, AfsAggregationPipe>(StringComparer.OrdinalIgnoreCase);
+    private Runtime.CompilerServices.ConditionalWeakTable<AfsAggregationPipe.AfsAggregationMountpoint, string> _ProviderTypesPerMountpoint = (
+      new Runtime.CompilerServices.ConditionalWeakTable<AfsAggregationPipe.AfsAggregationMountpoint, string>()
+    );
 
     /// <summary>
     /// Creates the session manager.
@@ -39,6 +43,21 @@ namespace System.IO.Abstraction.Explorer {
     public AfsRepositoryProviderRegistry Registry {
       get {
         return _Registry;
+      }
+    }
+
+    /// <summary>
+    /// Settings for mounts with 'EnableCaching'.
+    /// </summary>
+    public AfsMountCacheSettings MountCache {
+      get {
+        return _MountCache;
+      }
+      set {
+        if (value == null) {
+          value = new AfsMountCacheSettings();
+        }
+        _MountCache = value;
       }
     }
 
@@ -118,19 +137,84 @@ namespace System.IO.Abstraction.Explorer {
       foreach (AfsMountPointDefinition mountPoint in mountPoints) {
 
         AfsMountPointDefinition definition = mountPoint;
-        AfsRepositoryProviderRegistry registry = _Registry;
 
-        aggregationMountpoints.Add(
-          new AfsAggregationPipe.AfsAggregationMountpoint(
-            () => registry.CreateRepository(definition),
-            definition.MountPath,
-            definition.IsReadOnly
-          )
+        AfsAggregationPipe.AfsAggregationMountpoint aggregationMountpoint = new AfsAggregationPipe.AfsAggregationMountpoint(
+          () => this.CreateMountRepository(definition),
+          definition.MountPath,
+          definition.IsReadOnly
         );
+
+        _ProviderTypesPerMountpoint.AddOrUpdate(aggregationMountpoint, definition.ProviderType ?? string.Empty);
+        aggregationMountpoints.Add(aggregationMountpoint);
 
       }
 
       return new AfsAggregationPipe(aggregationMountpoints.ToArray());
+    }
+
+    /// <summary>
+    /// Returns the provider type of a mount point, which was created by 'CreateAggregationPipe' (otherwise an empty string).
+    /// </summary>
+    public string GetProviderTypeOf(AfsAggregationPipe.AfsAggregationMountpoint mountPoint) {
+
+      if (mountPoint == null) {
+        return string.Empty;
+      }
+
+      string providerType;
+      if (!_ProviderTypesPerMountpoint.TryGetValue(mountPoint, out providerType)) {
+        return string.Empty;
+      }
+
+      return providerType;
+    }
+
+    /// <summary>
+    /// Creates the repository of one mount point - wrapped into an 'AfsCachingPipe', if 'EnableCaching' is set.
+    /// </summary>
+    public IAfsRepository CreateMountRepository(AfsMountPointDefinition definition) {
+
+      IAfsRepository repository = _Registry.CreateRepository(definition);
+
+      AfsMountCacheSettings settings = _MountCache;
+      if (!definition.EnableCaching || settings.MaxSizeBytesPerMount <= 0) {
+        return repository;
+      }
+
+      string identity;
+      try {
+        identity = repository.GetOriginIdentity();
+      }
+      catch (Exception) {
+        identity = null;
+      }
+      if (string.IsNullOrWhiteSpace(identity)) {
+        identity = BuildDefinitionIdentity(definition);
+      }
+
+      AfsCachingPipe cachingPipe = new AfsCachingPipe(
+        repository,
+        AfsCachingPipe.BuildIdentityRelatedCacheDir(identity, settings.CacheDirectory),
+        settings.MaxSizeBytesPerMount
+      );
+      cachingPipe.MetadataTimeToLive = settings.MetadataTimeToLive;
+      cachingPipe.UnstampedContentTimeToLive = settings.UnstampedContentTimeToLive;
+
+      return cachingPipe;
+    }
+
+    private static string BuildDefinitionIdentity(AfsMountPointDefinition definition) {
+
+      List<string> parts = new List<string>();
+      parts.Add(definition.ProviderType);
+
+      if (definition.Settings != null) {
+        foreach (KeyValuePair<string, string> setting in definition.Settings.OrderBy((KeyValuePair<string, string> s) => s.Key, StringComparer.Ordinal)) {
+          parts.Add(setting.Key + "=" + setting.Value);
+        }
+      }
+
+      return string.Join("\n", parts);
     }
 
     /// <summary>

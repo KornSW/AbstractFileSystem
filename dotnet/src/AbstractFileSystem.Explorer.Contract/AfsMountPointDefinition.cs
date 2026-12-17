@@ -11,6 +11,7 @@ namespace System.IO.Abstraction.Explorer {
     private string _ProviderType = string.Empty;
     private Dictionary<string, string> _Settings = new Dictionary<string, string>();
     private bool _IsReadOnly = false;
+    private bool _EnableCaching = false;
 
     /// <summary>
     /// The virtual path where the repository is mounted, for example '/Documents' or '/Work/Shared'.
@@ -55,6 +56,19 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _IsReadOnly = value;
+      }
+    }
+
+    /// <summary>
+    /// If true, the repository is wrapped into an 'AfsCachingPipe' (metadata in memory, contents and thumbnails on disk).
+    /// Otherwise it is accessed in real time.
+    /// </summary>
+    public bool EnableCaching {
+      get {
+        return _EnableCaching;
+      }
+      set {
+        _EnableCaching = value;
       }
     }
 

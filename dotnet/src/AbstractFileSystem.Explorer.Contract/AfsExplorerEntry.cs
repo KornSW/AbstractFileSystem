@@ -17,6 +17,7 @@ namespace System.IO.Abstraction.Explorer {
     private string _IconKey = string.Empty;
     private bool _IsReadOnly = false;
     private bool _DetailsPending = false;
+    private string _ProviderType = string.Empty;
 
     /// <summary>
     /// The full virtual path (always starting with '/'), for example '/Documents/Invoices/2024.pdf'.
@@ -136,6 +137,19 @@ namespace System.IO.Abstraction.Explorer {
       }
       set {
         _DetailsPending = value;
+      }
+    }
+
+    /// <summary>
+    /// The provider type of the mount, to which this directory belongs (empty for virtual directories) - used by
+    /// the UI to show the provider specific folder icons (see 'AfsProviderTypeDescriptor.RootFolderIcon').
+    /// </summary>
+    public string ProviderType {
+      get {
+        return _ProviderType;
+      }
+      set {
+        _ProviderType = value;
       }
     }
 

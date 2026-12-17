@@ -230,11 +230,13 @@ namespace System.IO.Abstraction.Explorer {
           else if (location.RelativePath == "/") {
             entry.IsMountPoint = true;
             entry.IsReadOnly = location.MountPoint.IsReadOnly;
+            entry.ProviderType = _SessionManager.GetProviderTypeOf(location.MountPoint);
             entry.IconKey = this.GetIconKey(entry, this.GetRepositoryForIcons(repository, location.MountPoint), location.VirtualPath);
           }
           else {
             this.EnsureAvailable(location.MountPoint);
             entry.IsReadOnly = location.MountPoint.IsReadOnly;
+            entry.ProviderType = _SessionManager.GetProviderTypeOf(location.MountPoint);
             entry.IconKey = this.GetIconKey(entry, repository, location.VirtualPath);
           }
 
@@ -332,6 +334,7 @@ namespace System.IO.Abstraction.Explorer {
 
       if (mountPoint != null) {
         entry.IsReadOnly = mountPoint.IsReadOnly;
+        entry.ProviderType = _SessionManager.GetProviderTypeOf(mountPoint);
         if (!quick) {
           iconRepository = this.GetRepositoryForIcons(repository, mountPoint);
         }
@@ -345,6 +348,7 @@ namespace System.IO.Abstraction.Explorer {
         string relativePath;
         if (repository.TryResolveMountPoint(directoryPath, out owningMountPoint, out relativePath)) {
           entry.IsReadOnly = owningMountPoint.IsReadOnly;
+          entry.ProviderType = _SessionManager.GetProviderTypeOf(owningMountPoint);
         }
         iconRepository = repository;
 

@@ -139,7 +139,7 @@
   };
 
   function genericIconOf(entry) {
-    if (entry.isMountPoint) { return genericIcons.mount; }
+    if (entry.isMountPoint) { return providerFolderIconOf(entry) ? genericIcons.folder : genericIcons.mount; }
     if (entry.isDirectory) { return entry.isVirtual ? genericIcons.virtual : genericIcons.folder; }
     var ext = extensionOf(entry.name);
     for (var group in extensionGroups) {
@@ -148,16 +148,57 @@
     return genericIcons.file;
   }
 
+  // provider specific folder icons (AfsProviderTypeDescriptor.RootFolderIcon / SubFolderIcon):
+  // an overlay is drawn onto the original folder symbol, otherwise the image replaces it completely
+  function applyProviderTypes(providerTypes) {
+    var icons = {};
+    (providerTypes || []).forEach(function (p) {
+      if (p && p.providerType && (p.rootFolderIcon || p.subFolderIcon)) {
+        icons[p.providerType] = { root: p.rootFolderIcon || null, sub: p.subFolderIcon || null };
+      }
+    });
+    state.providerFolderIcons = icons;
+  }
+
+  function providerFolderIconOf(entry) {
+    if (!entry.isDirectory || entry.isVirtual || !entry.providerType) { return null; }
+    var icons = state.providerFolderIcons[entry.providerType];
+    if (!icons) { return null; }
+    var icon = entry.isMountPoint ? icons.root : icons.sub;
+    return icon && icon.imageUrl ? icon : null;
+  }
+
+  function appendOverlay(span, providerIcon, className) {
+    if (!providerIcon || !providerIcon.isOverlay) { return; }
+    var overlay = document.createElement('img');
+    overlay.className = className;
+    overlay.src = providerIcon.imageUrl;
+    overlay.draggable = false;
+    overlay.onerror = function () { overlay.remove(); };
+    span.appendChild(overlay);
+  }
+
   function createIcon(entry) {
     var span = el('span', 'icon');
+    var providerIcon = providerFolderIconOf(entry);
+    var fallback = function () { span.textContent = genericIconOf(entry); appendOverlay(span, providerIcon, 'icon-overlay'); };
+    if (providerIcon && !providerIcon.isOverlay) {
+      var providerImg = document.createElement('img');
+      providerImg.src = providerIcon.imageUrl;
+      providerImg.draggable = false;
+      providerImg.onerror = function () { span.textContent = genericIconOf(entry); };
+      span.appendChild(providerImg);
+      return span;
+    }
     if (entry.iconKey && state.hostInfo && state.hostInfo.supportsNativeIcons) {
       var img = document.createElement('img');
       img.src = 'content/icon?size=16&key=' + encodeURIComponent(entry.iconKey);
       img.draggable = false;
-      img.onerror = function () { span.textContent = genericIconOf(entry); };
+      img.onerror = fallback;
       span.appendChild(img);
+      appendOverlay(span, providerIcon, 'icon-overlay');
     } else {
-      span.textContent = genericIconOf(entry);
+      fallback();
     }
     return span;
   }
@@ -166,6 +207,7 @@
 
   var state = {
     hostInfo: null,
+    providerFolderIcons: {}, // provider type -> { root, sub } (see applyProviderTypes)
     currentPath: '/',
     entries: [],
     view: [],
@@ -303,6 +345,21 @@
 
   function createThumb(entry) {
     var span = el('span', 'thumb');
+    var providerIcon = providerFolderIconOf(entry);
+    var fallback = function () {
+      span.className = 'thumb';
+      span.textContent = genericIconOf(entry);
+      appendOverlay(span, providerIcon, 'thumb-overlay');
+    };
+    if (providerIcon && !providerIcon.isOverlay) {
+      var providerImg = document.createElement('img');
+      providerImg.src = providerIcon.imageUrl;
+      providerImg.draggable = false;
+      providerImg.onerror = fallback;
+      span.classList.add('thumb-fill');
+      span.appendChild(providerImg);
+      return span;
+    }
     var useImage = !entry.isDirectory && thumbnailExtensions.indexOf(' ' + extensionOf(entry.name) + ' ') >= 0;
     var useNativeIcon = !useImage && entry.iconKey && state.hostInfo && state.hostInfo.supportsNativeIcons;
     if (useImage || useNativeIcon) {
@@ -325,10 +382,11 @@
           }
         };
       }
-      img.onerror = function () { span.textContent = genericIconOf(entry); };
+      img.onerror = fallback;
       span.appendChild(img);
+      appendOverlay(span, providerIcon, 'thumb-overlay');
     } else {
-      span.textContent = genericIconOf(entry);
+      fallback();
     }
     return span;
   }
@@ -756,6 +814,7 @@
         entry.timeOfLastWrite = d.timeOfLastWrite;
         if (d.mimeType) { entry.mimeType = d.mimeType; }
         entry.iconKey = d.iconKey;
+        if (d.providerType) { entry.providerType = d.providerType; }
       }
       entry.detailsPending = false;
       changed.push(entry);
@@ -1553,7 +1612,7 @@
       }
 
       function render() {
-        table.innerHTML = '<tr><th>Mount path</th><th>Provider</th><th>Settings</th><th>Read-only</th><th></th></tr>';
+        table.innerHTML = '<tr><th>Mount path</th><th>Provider</th><th>Settings</th><th>Read-only</th><th title="Wraps the mount into a cache (metadata in memory, contents on disk) - otherwise real-time access">Cache</th><th></th></tr>';
         mountPoints.forEach(function (mp, index) {
           var tr = document.createElement('tr');
 
@@ -1627,6 +1686,15 @@
           roCell.appendChild(ro);
           tr.appendChild(roCell);
 
+          var cacheCell = el('td', 'ro');
+          var cache = el('input');
+          cache.type = 'checkbox';
+          cache.checked = !!mp.enableCaching;
+          cache.title = 'Enable caching for this mount';
+          cache.onchange = function () { mp.enableCaching = cache.checked; };
+          cacheCell.appendChild(cache);
+          tr.appendChild(cacheCell);
+
           var removeCell = el('td');
           var remove = el('button', 'danger', '\u2715');
           remove.title = 'Remove mount';
@@ -1645,7 +1713,7 @@
       };
 
       addButton.onclick = function () {
-        mountPoints.push({ mountPath: '/', providerType: providerTypes.length ? providerTypes[0].providerType : '', isReadOnly: false, settings: {} });
+        mountPoints.push({ mountPath: '/', providerType: providerTypes.length ? providerTypes[0].providerType : '', isReadOnly: false, enableCaching: false, settings: {} });
         render();
       };
 
@@ -1720,7 +1788,7 @@
 
   function copyMountPoints(source) {
     return (source || []).map(function (m) {
-      return { mountPath: m.mountPath, providerType: m.providerType, isReadOnly: !!m.isReadOnly, settings: Object.assign({}, m.settings || {}) };
+      return { mountPath: m.mountPath, providerType: m.providerType, isReadOnly: !!m.isReadOnly, enableCaching: !!m.enableCaching, settings: Object.assign({}, m.settings || {}) };
     });
   }
 
@@ -2614,11 +2682,16 @@
     initSplitter();
     initListDragAndDrop();
 
+    // provider icons are optional -> failures only lead to generic symbols
+    var providerTypesLoaded = api.providerTypes().then(applyProviderTypes).catch(function () { });
+
     api.hostInfo().then(function (hostInfo) {
       state.hostInfo = hostInfo || {};
       document.title = 'AFS-Explorer \u00B7 ' + (state.hostInfo.hostDisplayName || '');
       $('btnMounts').classList.toggle('hidden', !state.hostInfo.canConfigureMounts);
     }).catch(handleError).then(function () {
+      return providerTypesLoaded;
+    }).then(function () {
       var startPath = decodeURIComponent((location.hash || '').replace(/^#/, '')) || '/';
       return buildTree().then(function () { return navigate(startPath); });
     }).then(function () {

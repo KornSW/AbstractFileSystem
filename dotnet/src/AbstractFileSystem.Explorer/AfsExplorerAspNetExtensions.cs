@@ -28,6 +28,7 @@ namespace System.IO.Abstraction.Explorer {
 		private AfsOneDriveConnectionManager _OneDriveConnectionManager = null;
 		private AfsRemoteConnectionManager _RemoteConnectionManager = null;
 		private AfsBackendAdministrationSettings _BackendAdministration = new AfsBackendAdministrationSettings();
+		private AfsMountCacheSettings _MountCache = new AfsMountCacheSettings();
 
 		/// <summary>
 		/// Enables the FTP/FTPS, SFTP and Git integration (provider types 'ftp', 'sftp' and 'git' + connection management), if set.
@@ -60,6 +61,15 @@ namespace System.IO.Abstraction.Explorer {
 		public AfsBackendAdministrationSettings BackendAdministration {
 			get {
 				return _BackendAdministration;
+			}
+		}
+
+		/// <summary>
+		/// Settings for mounts with 'EnableCaching' (cache directory, size limit, time to live).
+		/// </summary>
+		public AfsMountCacheSettings MountCache {
+			get {
+				return _MountCache;
 			}
 		}
 
@@ -219,6 +229,16 @@ namespace System.IO.Abstraction.Explorer {
 				configure.Invoke(options);
 			}
 
+			if (string.IsNullOrWhiteSpace(options.MountCache.CacheDirectory)) {
+				string hostKind = options.HostKind;
+				if (string.IsNullOrWhiteSpace(hostKind)) {
+					hostKind = "Default";
+				}
+				options.MountCache.CacheDirectory = Path.Combine(
+					Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AFS-Cache", hostKind
+				);
+			}
+
 			AfsRepositoryProviderRegistry registry = new AfsRepositoryProviderRegistry();
 			if (options.ProviderFactories.Count == 0) {
 				options.ProviderFactories.Add(new AfsLocalRepositoryProviderFactory(new string[0]));
@@ -288,6 +308,7 @@ namespace System.IO.Abstraction.Explorer {
 					registry,
 					options.DefaultMountPointsFactory
 				);
+				sessionManager.MountCache = options.MountCache;
 
 				// after a login/sign-out the cached repositories must be recreated
 				if (options.OneDriveConnectionManager != null) {
