@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<!-- PROJECT -->
 
@@ -26,9 +26,9 @@
 		<Authors>KornSW</Authors>
     <ApplicationIcon>AfsExplorer.ico</ApplicationIcon>
     <!-- VERSION -->
-		<Version>2.2.0</Version>
-		<AssemblyVersion>2.2.0</AssemblyVersion>
-		<FileVersion>2.2.0</FileVersion>
+		<Version>2.5.0</Version>
+		<AssemblyVersion>2.5.0</AssemblyVersion>
+		<FileVersion>2.5.0</FileVersion>
 	</PropertyGroup>
 	<!-- BUILD -->
 

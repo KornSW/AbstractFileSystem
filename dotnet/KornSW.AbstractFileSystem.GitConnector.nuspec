@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
   <metadata>
     <id>KornSW.AbstractFileSystem.GitConnector</id>
-    <version>2.2.0</version>
+    <version>2.5.0</version>
     <title>AbstractFileSystem - GitConnector</title>
     <authors>KornSW</authors>
     <owners>(public domain)</owners>
@@ -30,8 +30,8 @@
         }
       } -->
       <group targetFramework="net10.0">
-        <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.2.0]" />
-        <dependency id="KornSW.AbstractFileSystem.Common" version="[2.2.0]" />
+        <dependency id="KornSW.AbstractFileSystem.RepositoryContract" version="[2.5.0]" />
+        <dependency id="KornSW.AbstractFileSystem.Common" version="[2.5.0]" />
       </group>
     </dependencies>
   </metadata>
