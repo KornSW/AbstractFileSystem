@@ -35,8 +35,10 @@ This files contains a version history including all changes relevant for semanti
 * **new Feature**: `AFS-Explorer.SshService` became **`AFS-ProxyService`** (project `AbstractFileSystem.ProxyService`, built on the SmartStandards `WindowsServiceWithAspNetCoreTemplate`): installable as Windows service (`InstallService ... LaunchProfile=SelfHost --start`, `OpenFirewall`, self-hosting HTTPS certificate) and serving UJMW over HTTP/HTTPS **and** SFTP/SCP in one process (shared mount store, secret store and connections); mounts and connections are configured remotely from the AFS-Explorer Desktop via the token protected backend administration, the security configuration stays in `appsettings.json` (see `doc/ssh-setup-howto.md`; step-by-step guide incl. administration key and HTTPS CA: `doc/proxyservice-quickstart.md`)
 
 - (.NET 6 was removed)
+- 
 
-
+## v 2.3.0
+fail
 
 ## v 2.2.0
 released **2025-06-03**, including:
