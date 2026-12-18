@@ -37,6 +37,9 @@ This files contains a version history including all changes relevant for semanti
 - (.NET 6 was removed)
 - 
 
+## v 2.4.0
+fail
+
 ## v 2.3.0
 fail
 
