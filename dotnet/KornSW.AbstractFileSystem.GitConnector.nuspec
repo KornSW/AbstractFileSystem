@@ -25,7 +25,7 @@
           "addMissing":true, "updateExisting":true, "allowDowngrades":true, "removeOrphaned":false,
           "constraintLevel":"SEM-SAFE",
           "sources": [
-            { "origin":"src\\AbstractFileSystem.GitConnector\\AbstractFileSystem.GitConnector.net10.0.csproj", "targetFramework":"=" }
+            { "origin":"src\\AbstractFileSystem.GitConnector\\AbstractFileSystem.GitConnector.csproj", "targetFramework":"=" }
           ]
         }
       } -->
