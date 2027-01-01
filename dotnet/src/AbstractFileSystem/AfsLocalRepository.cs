@@ -12,7 +12,7 @@ namespace System.IO.Abstraction {
   public class AfsLocalRepository : IAfsRepository, IAfsLocalPathResolver {
 
     private string _RootDir;
-    private readonly bool _StrictEnumeration;
+    private bool _StrictEnumeration;
 
     /// <summary>
     /// Represents a currently open Content-Access-Operation (addressed via OTP).
@@ -61,6 +61,11 @@ namespace System.IO.Abstraction {
       if (!_RootDir.EndsWith(Path.DirectorySeparatorChar.ToString())) {
         _RootDir = _RootDir + Path.DirectorySeparatorChar.ToString();
       }
+    }
+
+    /// <summary>Enables strict enumeration before sharing this provider with database clients.</summary>
+    public void EnableStrictEnumeration() {
+      _StrictEnumeration = true;
     }
 
     #region " internal Helpers "
@@ -746,11 +751,16 @@ namespace System.IO.Abstraction {
         return false; // locked by another party
       }
 
-      contentType = AfsMimeTypes.GetMimeTypeByFileName(fullName);
-      contentSizeBytes = stream.Length;
-      contentPullOtp = this.RegisterContentOperation(new ContentOperation(stream, false, fullName));
-
-      return true;
+      bool transferred = false;
+      try {
+        contentType = AfsMimeTypes.GetMimeTypeByFileName(fullName);
+        contentSizeBytes = stream.Length;
+        contentPullOtp = this.RegisterContentOperation(new ContentOperation(stream, false, fullName));
+        transferred = true;
+        return true;
+      } finally {
+        if (!transferred) { stream.Dispose(); }
+      }
     }
 
     public void ContentOperationComplete(string contentPushOrPullOtp) {
@@ -765,7 +775,9 @@ namespace System.IO.Abstraction {
     public bool TryPushFileContent(ref string contentPushOtp, byte[] content, bool willContinuePush) {
 
       ContentOperation operation = this.TakeContentOperation(contentPushOtp);
-      if (operation == null || !operation.IsPush) {
+      if (operation == null) { return false; }
+      if (!operation.IsPush) {
+        operation.Stream.Dispose();
         return false;
       }
 
@@ -794,45 +806,36 @@ namespace System.IO.Abstraction {
       content = null;
 
       ContentOperation operation = this.TakeContentOperation(contentPullOtp);
-      if (operation == null || operation.IsPush) {
+      if (operation == null) { return false; }
+      if (operation.IsPush) {
+        operation.Stream.Dispose();
         return false;
       }
 
       FileStream stream = operation.Stream;
-      if (byteOffset >= 0) {
-        stream.Position = Math.Min(byteOffset, stream.Length);
-      }
-
-      long remaining = stream.Length - stream.Position;
-      if (byteCount < 0 || byteCount > remaining) {
-        byteCount = remaining;
-      }
-
-      content = new byte[byteCount];
-      int totalRead = 0;
-      while (totalRead < byteCount) {
-
-        int read = stream.Read(content, totalRead, (int)Math.Min(int.MaxValue, byteCount - totalRead));
-        if (read <= 0) {
-          break;
+      bool transferred = false;
+      try {
+        if (byteOffset >= 0) { stream.Position = Math.Min(byteOffset, stream.Length); }
+        long remaining = stream.Length - stream.Position;
+        if (byteCount < 0 || byteCount > remaining) { byteCount = remaining; }
+        content = new byte[byteCount];
+        int totalRead = 0;
+        while (totalRead < byteCount) {
+          int read = stream.Read(content, totalRead, (int)Math.Min(int.MaxValue, byteCount - totalRead));
+          if (read <= 0) { break; }
+          totalRead += read;
         }
-        totalRead += read;
-
+        if (totalRead < content.Length) { Array.Resize(ref content, totalRead); }
+        if (willContinuePull) {
+          contentPullOtp = this.RegisterContentOperation(operation);
+          transferred = true;
+        } else {
+          contentPullOtp = null;
+        }
+        return true;
+      } finally {
+        if (!transferred) { stream.Dispose(); }
       }
-
-      if (totalRead < content.Length) {
-        Array.Resize(ref content, totalRead);
-      }
-
-      if (willContinuePull) {
-        contentPullOtp = this.RegisterContentOperation(operation);
-      }
-      else {
-        stream.Dispose();
-        contentPullOtp = null;
-      }
-
-      return true;
     }
 
     #endregion
