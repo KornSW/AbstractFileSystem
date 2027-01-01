@@ -12,6 +12,7 @@ namespace System.IO.Abstraction {
   public class AfsLocalRepository : IAfsRepository, IAfsLocalPathResolver {
 
     private string _RootDir;
+    private readonly bool _StrictEnumeration;
 
     /// <summary>
     /// Represents a currently open Content-Access-Operation (addressed via OTP).
@@ -50,8 +51,13 @@ namespace System.IO.Abstraction {
 
     private Dictionary<string, ContentOperation> _OpenContentOperations = new Dictionary<string, ContentOperation>();
 
-    public AfsLocalRepository(string rootDir) {
-      _RootDir = rootDir;
+    public AfsLocalRepository(string rootDir) : this(rootDir, false) {
+    }
+
+    /// <summary>Enables fail-closed directory enumeration for database consumers.</summary>
+    public AfsLocalRepository(string rootDir, bool strictEnumeration) {
+      _StrictEnumeration = strictEnumeration;
+      _RootDir = Path.GetFullPath(rootDir);
       if (!_RootDir.EndsWith(Path.DirectorySeparatorChar.ToString())) {
         _RootDir = _RootDir + Path.DirectorySeparatorChar.ToString();
       }
@@ -181,12 +187,20 @@ namespace System.IO.Abstraction {
     /// Returns the full names of the files within a directory. Inaccessible directories
     /// (missing permissions, vanished directories, invalid/too long paths, ...) are treated as empty.
     /// </summary>
-    private static string[] SafeGetFiles(string directoryFullName, string fileNameMatch) {
+    private string[] SafeGetFiles(string directoryFullName, string fileNameMatch) {
 
       if (string.IsNullOrWhiteSpace(fileNameMatch)) {
         fileNameMatch = "*";
       }
 
+      if (_StrictEnumeration) {
+        try {
+          return Directory.GetFiles(directoryFullName, fileNameMatch);
+        } catch (DirectoryNotFoundException) {
+          this.VerifyAccessibleRoot();
+          return new string[0];
+        }
+      }
       try {
 #if NET_CORE
         return Directory.GetFiles(directoryFullName, fileNameMatch, CreateSafeEnumerationOptions());
@@ -204,8 +218,16 @@ namespace System.IO.Abstraction {
     /// Returns the full names of the direct sub directories of a directory. Inaccessible directories
     /// (missing permissions, vanished directories, invalid/too long paths, ...) are treated as empty.
     /// </summary>
-    private static string[] SafeGetDirectories(string directoryFullName) {
+    private string[] SafeGetDirectories(string directoryFullName) {
 
+      if (_StrictEnumeration) {
+        try {
+          return Directory.GetDirectories(directoryFullName, "*");
+        } catch (DirectoryNotFoundException) {
+          this.VerifyAccessibleRoot();
+          return new string[0];
+        }
+      }
       try {
 #if NET_CORE
         return Directory.GetDirectories(directoryFullName, "*", CreateSafeEnumerationOptions());
@@ -234,6 +256,14 @@ namespace System.IO.Abstraction {
       return options;
     }
 #endif
+
+    /// <summary>Distinguishes a missing child directory from an inaccessible repository root.</summary>
+    private void VerifyAccessibleRoot() {
+      FileAttributes attributes = File.GetAttributes(_RootDir);
+      if ((attributes & FileAttributes.Directory) == 0) {
+        throw new IOException("AFS root is not a directory.");
+      }
+    }
 
     /// <summary>
     /// Identifies all kinds of exceptions which are caused by missing access to a file system location.
@@ -357,7 +387,7 @@ namespace System.IO.Abstraction {
         // fast path: only the direct children of one directory are requested
         remainingFilter.Remove(AfsWellknownAttributeNames.Directory);
         string localDir = this.fileKeyToFileFullName(directoryFilter);
-        if (Directory.Exists(localDir)) {
+        if (_StrictEnumeration || Directory.Exists(localDir)) {
           fileFullNames = SafeGetFiles(localDir, "*");
         }
         else {
@@ -739,19 +769,22 @@ namespace System.IO.Abstraction {
         return false;
       }
 
-      if (content != null && content.Length > 0) {
-        operation.Stream.Write(content, 0, content.Length);
+      bool transferred = false;
+      try {
+        if (content != null && content.Length > 0) {
+          operation.Stream.Write(content, 0, content.Length);
+        }
+        if (willContinuePush) {
+          contentPushOtp = this.RegisterContentOperation(operation);
+          transferred = true;
+        } else {
+          operation.Stream.Flush(true);
+          contentPushOtp = null;
+        }
+        return true;
+      } finally {
+        if (!transferred) { operation.Stream.Dispose(); }
       }
-
-      if (willContinuePush) {
-        contentPushOtp = this.RegisterContentOperation(operation);
-      }
-      else {
-        operation.Stream.Dispose();
-        contentPushOtp = null;
-      }
-
-      return true;
     }
 
     public bool TryPullFileContent(
@@ -844,7 +877,7 @@ namespace System.IO.Abstraction {
         }
 
         string parentFullName = this.fileKeyToFileFullName(parentKey);
-        if (!Directory.Exists(parentFullName)) {
+        if (!_StrictEnumeration && !Directory.Exists(parentFullName)) {
           return new string[0];
         }
 

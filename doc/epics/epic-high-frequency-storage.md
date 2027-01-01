@@ -100,3 +100,6 @@ Benchmark 1k/10k/100k files, flat and partitioned, 0.5–16 KB JSON, keyed read/
 ## 9. Open decisions
 
 Exact classifier implementation, reuse of existing helper(s), provider-specific native semantics, comparator/tie preservation, benchmark thresholds, actual AFS durability behavior. Full provider audit and benchmarks are future implementation work; this epic records initial source findings, not completed optimization.
+
+## Database-safe local enumeration
+AfsLocalRepository(rootDir, strictEnumeration: true) propagates access and I/O failures instead of treating inaccessible directories as empty. A missing child directory is normal only after probing the repository root. Existing explorer behavior remains the default. Content push releases the consumed handle even on failure and flushes completed writes to disk. No IAfsRepository change. Remote provider qualification remains required.
